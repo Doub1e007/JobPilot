@@ -127,7 +127,7 @@ export function setupPickers(getJobs) {
     hint.classList.toggle('invalid',conflict);
     hint.textContent=conflict?'理想月薪不能低于最低月薪，请调整。':
       [minimum.value && `最低 ${money(minimum.value)}`,ideal.value && `理想 ${money(ideal.value)}`].filter(Boolean).join(' · ') || '1K = 1,000 元。选择自定义可输入小数，如 12.5K。';
-    byId('saveLocation').disabled=conflict;
+    byId('prefSections').firstElementChild.classList.toggle('invalid',conflict);
   }
   const setMinimum=salaryField('minimum',refresh),setIdeal=salaryField('ideal',refresh);
   const targets=tagPicker('targets','自定义岗位，回车添加',roles);

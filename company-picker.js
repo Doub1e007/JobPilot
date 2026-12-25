@@ -161,7 +161,7 @@ export function companyPicker(getJobs) {
   };
   custom.onclick=()=>{addNames(input.value);input.value='';expand(true);};
   byId('locationDialog').addEventListener('click',event=>{
-    if (!event.target.closest('#blacklist')) expand(false);
+    if (!event.target.closest('#blacklist, [aria-controls="prefBlock"]')) expand(false);
   });
   function toggleBatch(open) {
     byId('companyBatch').hidden=!open;

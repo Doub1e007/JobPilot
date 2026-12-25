@@ -63,7 +63,25 @@ export function initPreferences(update,getJobs) {
     refreshSelection();
   };
   byId('nationwide').onclick = () => { draft.clear(); refreshSelection(); };
-  byId('preferences').onclick = () => {
+  const sections=byId('prefSections');
+  function selectSection(id) {
+    for (const button of sections.children) {
+      const panel=byId(button.getAttribute('aria-controls'));
+      panel.hidden=panel.id!==id;
+      button.setAttribute('aria-pressed',!panel.hidden);
+    }
+    dialog.querySelector('.prefBody').scrollTop=0;
+    if (id==='prefBlock') {
+      if (matchMedia('(pointer:fine)').matches) byId('companySearch').focus();
+      else if (byId('companyMenu').hidden) byId('toggleCompanies').click();
+    }
+  }
+  sections.onclick=event=>{
+    const id=event.target.getAttribute('aria-controls');
+    if (id) selectSection(id);
+  };
+  byId('preferences').onclick = () => openPreferences();
+  function openPreferences(section='prefBasics') {
     draft = new Set(preferences.cities);
     byId('remote').checked = preferences.remote;
     pickers.open(preferences);
@@ -72,19 +90,26 @@ export function initPreferences(update,getJobs) {
     field.value = '';
     browse(); refreshSelection();
     dialog.showModal();
+    selectSection(section);
     dialog.scrollTop = 0;
-  };
+  }
   byId('saveLocation').onclick = () => {
+    if (byId('salaryHint').classList.contains('invalid') || !byId('minimum').validity.valid || !byId('ideal').validity.valid) {
+      selectSection('prefBasics');
+      byId('salaryHint').scrollIntoView({block:'nearest'});
+      if (byId('salaryHint').classList.contains('invalid')) return;
+    }
     const values=pickers.read();
     if (!values) return;
     preferences = {cities:[...draft], remote:byId('remote').checked, strictRole:byId('strictRole').checked,
       exclude:[...byId('exclude').querySelectorAll(':checked')].map(input => input.value)};
     Object.assign(preferences,values);
     localStorage.setItem('preferences', JSON.stringify(preferences));
-    dialog.close(); update();
+    dialog.close(); update(true);
   };
   window.addEventListener('storage', event => {
     if (event.key !== 'preferences') return;
     preferences = load(); update();
   });
+  return openPreferences;
 }

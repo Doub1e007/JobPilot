@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80">
-  <circle cx="40" cy="40" r="40" fill="#d7eee8"/>
+  <circle cx="40" cy="40" r="40" fill="#dfeaff"/>
   <clipPath id="circle"><circle cx="40" cy="40" r="40"/></clipPath>
   <g clip-path="url(#circle)">
-    <path fill="#096f60" d="M7 84q4-23 30-24t35 24Z"/>
+    <path fill="#345dde" d="M7 84q4-23 30-24t35 24Z"/>
     <path fill="#ffcc9e" d="M31 52v11q10 12 18 0V52"/>
     <path fill="#ee9d7b" d="M31 56q4 8 18 5V49z"/>
     <path fill="#ffcfa7" d="M22 38q-8-3-6 5 1 5 7 5 3 12 18 12 17 1 18-20l1-11-19-10-20 7z"/>
