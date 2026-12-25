@@ -1,0 +1,9 @@
+{
+  "profile":["3 年 Java 订单开发，使用 Redis 缓存商品信息", "只接受杭州现场办公"],
+  "queries":["杭州 Java 后端", "杭州交易系统研发"],
+  "jobs":[
+    {"title":"丙公司 · 订单研发","met":[],"conflicts":["仅上海现场，求职者只接受杭州"],"unknown":[],"bonus":["有订单经验"]},
+    {"title":"乙公司 · 消息平台开发","met":["杭州现场"],"conflicts":[],"unknown":["要求 Kafka 生产经验，简历未写，是否在订单系统中使用过？"],"bonus":[]},
+    {"title":"甲公司 · 交易后端","met":["杭州现场","要求 Java 至少 2 年，已有 3 年"],"conflicts":[],"unknown":[],"bonus":["使用 Redis 缓存商品信息"]}
+  ]
+}

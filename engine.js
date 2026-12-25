@@ -1,0 +1,219 @@
+const terms = 'Java|JavaScript,JS|TypeScript,TS|Python|Go,Golang|Rust|C++|C#|PHP|Kotlin|Swift|Spring Boot,SpringBoot|Spring Cloud,SpringCloud|MyBatis|MySQL|PostgreSQL,Postgres|SQL|Redis|Kafka|RabbitMQ|Elasticsearch|Vue,Vue.js,Vue3|React,React.js|Node.js,Nodejs|HTML|CSS|Linux|Shell|Bash|Docker|Kubernetes,K8s|Jenkins|Git|GitLab|CI/CD,CICD|Nginx|Prometheus|Grafana|Terraform|Ansible|Selenium|Playwright|Cypress|Appium|Pytest|JUnit|JMeter|Postman|接口测试|性能测试|自动化测试|功能测试|测试用例|故障排查|微服务|高并发|Flink|Spark|Hadoop|PyTorch|TensorFlow|RAG|LLM,大模型|机器学习|数据分析'.split('|').map(group => group.split(','));
+
+const negated = /(?:不会|不懂|不熟悉|不了解|不具备|未掌握|没(?:有)?|缺乏|从未|尚未|未曾|未|无)(?:接触|使用|学过|学习|实践|用|掌握)?过?\s*$/;
+
+export function skills(text) {
+  return terms.filter(aliases => aliases.some(alias => {
+    const literal = alias.replace(/[.+]/g, '\\$&');
+    const pattern = new RegExp(`(?<![a-z0-9])${literal}(?![a-z0-9])`, 'ig');
+    for (const match of text.matchAll(pattern)) {
+      const before = text.slice(Math.max(0,match.index - 18),match.index);
+      const after = text.slice(match.index + match[0].length);
+      if (negated.test(before) || /^\s*(?:不会|不熟悉|不了解|未掌握|暂无经验|没有经验)/.test(after)) continue;
+      return true;
+    }
+    return false;
+  })).map(aliases => aliases[0]);
+}
+
+export const degrees = ['高中','中专','大专','本科','硕士','博士'];
+export const recommendations = ['优先考虑','可以尝试','待核实','不建议投'];
+const numbers = {'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
+const yearsPattern = /(?<![\d.])(\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*(?:[-~–—至到]\s*\d+)?\s*[+＋]?\s*年/;
+
+function years(text) {
+  const match = text.match(yearsPattern);
+  return match ? numbers[match[1]] ?? Number(match[1]) : null;
+}
+
+function degree(text) {
+  return text.match(/大专|专科|本科|硕士|博士|高中|中专/)?.[0].replace('专科','大专') || '';
+}
+
+export function profileOf(text, confirmed = {}) {
+  const normalized=text.normalize('NFKC').replace(/(?<=[\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])/g,'');
+  const header=normalized.split(/教育经历|工作经历|项目经历|项目经验|工作内容/)[0].slice(0,600);
+  const ageMatch=normalized.match(/(?:年龄|年齡|\bage\b)[ \t]*[:|]?\s*(\d[ \t]?\d)(?!\d|\s*年)/i) || header.match(/(?<![\d.])(\d\d)\s*(?:周岁|岁)(?!以下|以上)/);
+  const age=Number(confirmed.age || ageMatch?.[1].replace(/\s/g,''));
+  const experience=normalized.match(/(?:工作年限|工作经验|工龄)\s*[:|]?\s*(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年/) || normalized.match(/(?<![\d.])(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年(?:以上)?\s*(?:工作|开发|研发|运维|测试)?经验/);
+  return {skills:skills(text),age:age>=14 && age<=99?age:null,years:confirmed.years !== '' && confirmed.years != null ? Number(confirmed.years) : years(experience?.[0] || ''),degree:confirmed.degree || degree(normalized)};
+}
+
+export function payRange(value) {
+  const match = value?.match(/(\d+(?:\.\d+)?)\s*([kK千万元]?)\s*(?:[-~–—至到]\s*(\d+(?:\.\d+)?)\s*([kK千万元]?))?/);
+  if (!match || /年薪|年包|\/年|每天|\/天|时薪/.test(value)) return null;
+  const scale = (amount,unit) => Number(amount) * (unit === '万' ? 10 : unit === '元' || !unit && +amount >= 1000 ? .001 : 1);
+  if (!(match[2] || match[4]) && +match[1] < 1000) return null;
+  const low = scale(match[1],match[2] || match[4]);
+  const high = match[3] ? scale(match[3],match[4] || match[2]) : /以上|\+/.test(value) ? Infinity : low;
+  return [low,high];
+}
+
+export function parsePosting(text) {
+  const result = {};
+  const fields = {company:'公司名称|公司|企业名称',title:'职位名称|岗位名称|职位|岗位',city:'工作城市|工作地点|城市|地点',pay:'薪资范围|薪资|月薪|工资',published:'发布日期|发布时间'};
+  for (const [key,label] of Object.entries(fields)) {
+    const value = text.match(new RegExp(`(?:^|[\\n|｜;；])\\s*(?:${label})\\s*[:：]\\s*([^\\n|｜;；]+)`))?.[1].trim();
+    if (value) result[key] = value;
+  }
+  const range = text.match(/\d+(?:\.\d+)?\s*[kK千万元]?\s*[-~–—至到]\s*\d+(?:\.\d+)?\s*[kK千万元](?:[·×*]\d+薪)?/)?.[0];
+  if (!result.pay && range && !/年薪|年包|\/年|\/天/.test(text)) result.pay = range;
+  const first = text.trim().split(/\n/)[0].replace(range || '','').trim();
+  if (!result.title && first.length < 46 && /工程师|开发|经理|研究员|设计师|架构师|运维|测试|SRE/i.test(first)) result.title = first;
+  const url = text.match(/https?:\/\/[^\s，。；]+/)?.[0];
+  if (url) result.url = url;
+  if (result.published && !/^\d{4}-\d\d-\d\d$/.test(result.published)) delete result.published;
+  return result;
+}
+
+export const companyKey=name=>String(name||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+
+export function assess(job, profile, prefs) {
+  const required = [], optional = [];
+  let bonusSection = false;
+  for (const part of job.jd.split(/[，,。；;\n]|(?=加分项[:：])/)) {
+    if (/^\s*(加分项|优先条件|优先考虑)\s*[:：]?\s*$/.test(part)) bonusSection = true;
+    if (/^\s*(任职要求|岗位职责|职位要求|必备|基本要求)/.test(part)) bonusSection = false;
+    const bonus = bonusSection || /优先|加分|非必需|非必须|更佳/.test(part);
+    (bonus ? optional : required).push(part);
+  }
+  const core = required.join('，');
+  const terms = skills(core);
+  const hits = terms.filter(term => profile.skills.includes(term));
+  const missing = terms.filter(term => !profile.skills.includes(term));
+  const bonus = skills(optional.join('，')).filter(term => !terms.includes(term));
+  const conflicts = [], unknown = [], benefits = [];
+  const places = (job.city || '').split(/[、,，\/／;；]/).map(place => place.trim().replace(/[·\s—–－\-（(].*$/, '').replace(/市.*$/,'')).filter(Boolean);
+  const remote = place => /^(全国|全职|纯|全)?远程(办公|工作)?$/.test(place);
+  if (!places.length && prefs.cities.length) unknown.push('工作地点未注明');
+  if (places.length && !places.some(place => remote(place) ? prefs.remote : !prefs.cities.length || prefs.cities.includes(place) || place === '全国')) {
+    conflicts.push(`地点不符：${job.city}`);
+  }
+  const salary = payRange(job.pay);
+  if (+prefs.minimum) {
+    if (!salary) unknown.push('月薪范围未明确');
+    else if (salary[1] < +prefs.minimum) conflicts.push(`薪资低于 ${prefs.minimum}K 底线`);
+    else if (salary[0] < +prefs.minimum) unknown.push(`需确认能否达到 ${prefs.minimum}K`);
+  }
+  if (+prefs.ideal && salary?.[0] >= +prefs.ideal) benefits.push('达到理想薪资');
+  const minDegree = degree(core.replace(/学历不限|不限学历/g,''));
+  if (minDegree) {
+    if (!profile.degree) unknown.push(`学历要求：${minDegree}`);
+    else if (degrees.indexOf(profile.degree) < degrees.indexOf(minDegree)) conflicts.push(`要求${minDegree}，简历为${profile.degree}`);
+  }
+  const experience = required.find(part => yearsPattern.test(part) && !/薪|公司成立|管理经验|年假|年终|以下|以内|年制/.test(part) && /经验|年及?以上|开发|工作|年限|年[+＋]|[-~–—至到]\s*\d+年/.test(part));
+  const minYears = years(experience || '');
+  if (minYears !== null) {
+    if (profile.years === null) unknown.push(`需确认 ${minYears} 年经验`);
+    else if (profile.years < minYears) conflicts.push(`需要 ${minYears} 年经验，当前 ${profile.years} 年`);
+  }
+  if (/管理经验|带队经验|带团队/.test(core)) unknown.push('核实团队管理经历');
+  const info = [job.title, job.jd].join(' ');
+  for (const condition of prefs.exclude || []) {
+    if (info.replace(/(?:不是|非|不|无|无需|拒绝|不涉及)(?:接受)?\s*(外包|驻场|派遣|大小周|出差)/g,'').includes(condition)) conflicts.push(`不接受${condition}`);
+  }
+  const parts = value => (value || '').split(/[,，、;；\n]/).map(part => part.trim()).filter(Boolean);
+  const blocked=parts(prefs.blacklist).some(name => companyKey(job.company).includes(companyKey(name)));
+  if (blocked) conflicts.unshift('公司在排除名单中');
+  const targets = parts(prefs.targets);
+  if (targets.some(target => job.title.toLowerCase().includes(target.toLowerCase()))) benefits.push('符合目标岗位');
+  else if (targets.length && prefs.strictRole) conflicts.push('职位名称与目标岗位不符');
+  for (const preference of parts(prefs.favor)) if (info.includes(preference)) benefits.push(preference);
+  if (!terms.length) unknown.push('岗位技能信息不足');
+  else if (terms.length === 1 && /资深|高级|专家|架构师|负责人|总监|经理|主管|senior|lead/i.test(job.title)) unknown.push('仅识别到一项核心技能，需核实岗位级别与职责');
+  const bonusHits = bonus.filter(term => profile.skills.includes(term));
+  const ratio = terms.length ? hits.length / terms.length : 0;
+  const group = conflicts.length ? 3 : unknown.length || !profile.skills.length || !hits.length ? 2 : missing.length ? 1 : 0;
+  const reason = conflicts[0] || unknown[0] || (!profile.skills.length ? '请先补充简历' : !hits.length ? '尚未找到相关技能证据' : missing.length ? `待核实 ${missing.slice(0,3).join('、')}` : `${hits.slice(0,3).join('、')} 等技能均有提及`);
+  return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank:ratio + .12 * benefits.length + .03 * bonusHits.length};
+}
+
+async function recognize(worker,canvas,signal,report) {
+  const image=await createImageBitmap(canvas);
+  signal?.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>reject(signal.reason);
+    signal?.addEventListener('abort',cancel,{once:true});
+    worker.onerror=event=>reject(Error(event.message));
+    worker.onmessage=({data})=>{
+      if (data.progress) return report(data.progress);
+      signal?.removeEventListener('abort',cancel);
+      if (data.error) reject(Error(data.error));
+      else resolve(data);
+    };
+    worker.postMessage(image,[image]);
+  });
+}
+
+export async function loadPdf(arrayBuffer) {
+  const pdf = await import('pdfjs-dist');
+  pdf.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+  const assets = import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : '/pdf-assets/';
+  return pdf.getDocument({data:arrayBuffer,cMapUrl:assets+'cmaps/',cMapPacked:true,standardFontDataUrl:assets+'standard_fonts/',wasmUrl:assets+'wasm/'});
+}
+
+import { pdfText } from './resume-layout.js';
+
+export async function extract(file, {signal, onProgress=()=>{},onUncertain=()=>{}}={}) {
+  if (!file.size) throw Error('文件为空，请重新选择或导出简历。');
+  if (file.size > 10 * 1024 ** 2) throw Error('文件超过 10 MB，请粘贴简历文字');
+  const name = file.name.toLowerCase();
+  if (/\.(md|txt)$/i.test(name) || /text\/(plain|markdown)/i.test(file.type)) return file.text();
+  const arrayBuffer = await file.arrayBuffer();
+  if (/\.docx$/i.test(name) || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const {default: mammoth} = await import('mammoth/mammoth.browser.min.js');
+    const result = await mammoth.extractRawText({arrayBuffer}).catch(()=>{throw Error('无法读取 DOCX，请用 Word 或 WPS 另存为未加密的 DOCX 后重试。');});
+    return result.value || '';
+  }
+  if (!/\.pdf$/i.test(name) && file.type !== 'application/pdf') throw Error('请选择 PDF、DOCX、TXT 或 MD');
+  const task = await loadPdf(arrayBuffer);
+  let worker, currentPage, totalPages;
+  const stop=()=>worker?.terminate();
+  signal?.addEventListener('abort',stop,{once:true});
+  try {
+    const doc = await task.promise;
+    totalPages=doc.numPages;
+    const pages = [];
+    for (let index = 1; index <= doc.numPages; index++) {
+      signal?.throwIfAborted();
+      const page = await doc.getPage(index);
+      const content = await page.getTextContent();
+      let text=pdfText(content.items,page.getViewport({scale:1})).replace(/\u0000/g,'').trim();
+      if (text.replace(/\s/g,'').length<24) {
+        currentPage=index;
+        const report=message=>onProgress(`本地文字识别 · 第 ${currentPage}/${totalPages} 页 · ${message}`);
+        report('准备中…');
+        const canvas=document.createElement('canvas');
+        try {
+          worker??=new Worker(new URL('./resume-ocr.js',import.meta.url),{type:'module'});
+          signal?.throwIfAborted();
+          const {width,height}=page.getViewport({scale:1});
+          const scale=Math.min(1900/width,6000/height,Math.sqrt(6000000/(width*height)));
+          const viewport=page.getViewport({scale});
+          canvas.width=Math.ceil(viewport.width);
+          canvas.height=Math.ceil(viewport.height);
+          await page.render({canvas,viewport,background:'white'}).promise;
+          signal?.throwIfAborted();
+          const result=await recognize(worker,canvas,signal,report);
+          if (result.text.length>text.length) {
+            text=result.text;
+            onUncertain(result.uncertain);
+          }
+        } finally {canvas.width=canvas.height=0;}
+        currentPage=0;
+      }
+      pages.push(text);
+      page.cleanup();
+    }
+    return pages.join('\n\n');
+  } catch (error) {
+    if (currentPage) throw Error(`第 ${currentPage} 页本地文字识别失败，请刷新重试，或从 CodeCV 复制 Markdown 原文。`);
+    if (error.name==='PasswordException') throw Error('PDF 有密码保护，请另存为未加密的 PDF 后重试。');
+    if (error.name==='InvalidPDFException') throw Error('PDF 格式无效或文件损坏，请重新导出。');
+    throw Error('PDF 读取失败，请刷新页面重试，或改用 DOCX。');
+  } finally {
+    signal?.removeEventListener('abort',stop);
+    await stop();
+    await task.destroy();
+  }
+}

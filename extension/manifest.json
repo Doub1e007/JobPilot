@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "JobPilot 岗位助手",
+  "version": "0.2.0",
+  "description": "选中职位描述后右键导入本地工作台。",
+  "permissions": ["contextMenus", "activeTab"],
+  "background": {"service_worker": "worker.js"}
+}

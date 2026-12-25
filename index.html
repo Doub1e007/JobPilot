@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>JobPilot · 岗位工作台</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/workspace.css">
+</head>
+<body>
+<aside id="rail">
+  <strong class="brand"><img src="/mark.svg" alt="" width="36" height="36">JobPilot</strong>
+  <nav id="navigation" aria-label="主导航"></nav>
+  <div class="railEnd">
+    <button id="preferences"><i data-icon="sliders"></i>求职偏好</button>
+    <button id="apiSetup"><i data-icon="settings"></i>API 设置</button>
+    <button id="switch"></button>
+  </div>
+</aside>
+<main>
+  <div class="mast"><h1 id="title"></h1><button id="mode"></button><div class="actions">
+    <button id="upload"><i data-icon="upload"></i><span>导入简历</span></button>
+    <button id="add" class="primary"><i data-icon="plus"></i>添加岗位</button>
+  </div></div>
+  <div id="demoNote" hidden>虚构简历与岗位 · 收藏和追踪仅供体验。添加岗位或导入简历将返回个人空间。<button id="leave">返回个人空间</button></div>
+  <div id="screen"></div>
+  <section id="discovery" hidden>
+    <div id="subnav" class="tabs"></div>
+    <div class="tools">
+      <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="搜索岗位、公司、城市或技能" aria-label="搜索岗位"></label>
+      <select id="source" aria-label="来源"><option value="">全部来源</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option><option>其他</option></select>
+      <select id="group" aria-label="推荐结论"><option value="">全部结论</option><option>优先考虑</option><option>可以尝试</option><option>待核实</option><option>不建议投</option></select>
+      <select id="order" aria-label="排序"><option>推荐排序</option><option>最新添加</option><option>最近浏览</option></select>
+      <button id="reset">重置</button>
+    </div>
+    <div id="bulk" class="tools"></div><div id="results"></div>
+  </section>
+</main>
+<dialog id="drawer" aria-label="岗位详情"></dialog>
+<output id="toast" role="status" hidden></output>
+<dialog id="resume" aria-labelledby="resumeHeading">
+    <h2 id="resumeHeading">导入简历</h2>
+    <p>在本机解析，完成后可在校对页对照原件修改。</p>
+    <label class="fileArea"><i data-icon="upload"></i><span id="fileLabel">选择简历文件</span><small>PDF、DOCX、TXT 或 MD · 最大 10 MB</small><small>图片版 PDF 自动在本机识别中英文，可能需要稍等片刻</small><input id="file" type="file" accept=".pdf,.docx,.txt,.md"></label>
+    <output id="status" aria-live="polite"></output>
+    <button type="button" id="pasteResume">或粘贴简历文字</button>
+    <footer><button data-close>取消</button></footer>
+</dialog>
+<form id="resumeForm" hidden aria-label="简历校对">
+  <div class="checkHeader">
+    <button type="button" id="backResume"><i data-icon="back"></i>返回</button>
+    <h1>简历校对</h1>
+    <button type="button" id="replaceResume"><i data-icon="upload"></i>换一份</button>
+    <button class="primary" id="apply">确认并匹配</button>
+  </div>
+  <div class="checkGrid">
+    <section id="parsedResume" class="checkPane">
+    <div class="checkBar"><h3>解析结果</h3><small id="checkStatus" role="status"></small></div>
+    <div class="checkBody">
+    <div class="resumePreviewHead"><strong id="resumeName"></strong><button type="button" id="renameResume">重命名</button></div>
+    <input id="versionName" aria-label="简历名称" maxlength="255" hidden>
+    <div class="resumeFields">
+      <label>年龄（岁）<input id="age" type="number" min="14" max="99"></label>
+      <label>工作经验（年）<input type="number" min="0" max="80" step="0.5" id="experience"></label>
+      <label>最高学历<select id="education"><option value="">自动识别</option><option>高中</option><option>中专</option><option>大专</option><option>本科</option><option>硕士</option><option>博士</option></select></label>
+    </div>
+    <small>可直接修正以上信息，年龄不参与岗位排序。</small>
+    <div id="skillTags" class="tags"></div>
+    <div class="resumePreviewHead"><b>简历正文</b><button type="button" id="formatResume">一键排版</button><button type="button" id="editResume">编辑正文</button></div>
+    <div id="resumeContent" tabindex="0"></div>
+    <small id="verifyLines" hidden>标黄内容可能是图标或识别不准的文字，请核实。</small>
+    <div id="inlineEdit" hidden><textarea id="correction" aria-label="校对简历正文"></textarea><div class="actions"><button type="button" id="discardEdit">取消编辑</button><button type="button" id="acceptEdit" class="primary">更新预览</button></div></div>
+    </div>
+    <div class="sourceFoot"><label class="tick"><input type="checkbox" id="remember">在此浏览器明文保存正文与复核结果</label><button type="button" id="clear">清除简历</button></div>
+    </section>
+    <section class="checkPane sourcePane">
+      <div class="checkBar"><h3>原始文件</h3><div id="pdfTools" hidden>
+        <button type="button" id="prevPage" aria-label="上一页">‹</button><span id="pageCount"></span><button type="button" id="nextPage" aria-label="下一页">›</button>
+        <button type="button" id="zoomOut" aria-label="缩小">−</button><button type="button" id="zoomFit" title="适应宽度">100%</button><button type="button" id="zoomIn" aria-label="放大">+</button>
+      </div></div>
+      <div id="sourceView" tabindex="0" aria-label="原文件预览"></div>
+      <div class="sourceFoot"><small id="sourceNote"></small><input id="attachSource" type="file" accept=".pdf,.docx,.txt,.md" hidden><button type="button" id="chooseSource">选择对照文件</button></div>
+    </section>
+  </div>
+</form>
+<dialog id="textEditor" aria-labelledby="textHeading">
+  <form id="textForm">
+    <h2 id="textHeading">粘贴简历文字</h2>
+    <p>粘贴后进入校对页，原文只在本次会话中保留。</p>
+    <textarea id="text" aria-label="简历正文" required rows="14" placeholder="粘贴简历文字，建议移除联系方式"></textarea>
+    <footer><button type="button" data-close>取消</button><button class="primary">更新预览</button></footer>
+  </form>
+</dialog>
+<dialog id="locationDialog" aria-labelledby="locationHeading">
+  <div class="line"><h2 id="locationHeading">求职偏好</h2><small>意向城市 · 可多选</small></div>
+  <div class="line choices"><button id="nationwide">全国不限</button><label><input type="checkbox" id="remote">接受远程办公</label></div>
+  <div id="picked" class="cityButtons"></div>
+  <input id="citySearch" type="search" aria-label="搜索城市" placeholder="搜索城市、拼音或首字母，如 杭州 / hangzhou / hz">
+  <div id="letters" aria-label="按首字母浏览"></div>
+  <div id="cityOptions"></div>
+  <h3>期望月薪</h3>
+  <div class="pair salaryPair">
+    <div><label for="minimumChoice">最低月薪 · 底线</label><select id="minimumChoice"></select><input type="number" aria-label="自定义最低月薪（K）" min="0" id="minimum" step="0.1" placeholder="输入金额" hidden></div>
+    <div><label for="idealChoice">理想月薪 · 优先项</label><select id="idealChoice"></select><input type="number" aria-label="自定义理想月薪（K）" min="0" id="ideal" step="0.1" placeholder="输入金额" hidden></div>
+  </div>
+  <small id="salaryHint" aria-live="polite"></small>
+  <h3>目标岗位关键词</h3>
+  <small>可多选，职位名称含任一关键词即匹配。</small>
+  <div id="targets" class="tagPicker"></div>
+  <label class="tick"><input type="checkbox" id="strictRole">仅考虑标题含上述关键词的岗位</label>
+  <label>不接受的条件</label><div class="actions" id="exclude"></div>
+  <h3>优先考虑</h3><div id="favor" class="tagPicker"></div>
+  <h3>排除公司 <small id="blockCount"></small></h3><small>名称含已选关键词的公司将从推荐中隐藏，不影响收藏和跟进记录。</small>
+  <div id="blacklist" class="tagPicker">
+    <div class="pickedTags" aria-live="polite"></div>
+    <div class="newTag"><i data-icon="search"></i><input id="companySearch" type="search" placeholder="公司名、简称或拼音首字母" aria-label="搜索排除公司" autocomplete="off" aria-controls="companyMenu" aria-expanded="false"><button type="button" id="toggleCompanies">展开</button></div>
+    <section id="companyMenu" hidden>
+      <div id="companyScopes" role="group" aria-label="公司范围"><button type="button" data-scope="all">全部</button><button type="button" data-scope="jobs">已收集</button><button type="button" data-scope="selected">已选</button></div>
+      <div class="companyTools"><small id="matchesCount" role="status"></small><button id="selectMatches" type="button">全选结果</button><button id="clearMatches" type="button">取消勾选</button></div>
+      <div id="companyResults" role="group" aria-label="可排除的公司"></div>
+      <button id="customCompany" type="button" hidden></button>
+    </section>
+    <button id="batchCompanies" type="button" aria-expanded="false">＋ 批量粘贴公司名单</button>
+    <div id="companyBatch" hidden><textarea id="companyNames" rows="3" placeholder="每行一家公司，也可以用逗号、顿号或分号分隔" aria-label="批量公司名单"></textarea><button id="applyBatch" type="button">加入排除名单</button></div>
+  </div>
+  <footer><button data-close>取消</button><button class="primary" id="saveLocation">保存偏好</button></footer>
+</dialog>
+<dialog id="apiDialog" aria-labelledby="apiHeading">
+  <form id="apiForm" autocomplete="off">
+    <h2 id="apiHeading">API 设置</h2><p>使用你自己的模型服务，支持兼容 OpenAI Chat Completions 的接口。本地关键词匹配无需配置。</p>
+    <label>API 地址<input type="url" id="baseUrl" placeholder="https://api.example.com/v1" required></label>
+    <label>模型名称<input id="model" placeholder="填写服务商提供的模型 ID" required maxlength="180"></label>
+    <label>API Key<input id="key" type="password" autocomplete="new-password" spellcheck="false" maxlength="2048"></label>
+    <p>密钥只留在本机服务内存，重启服务需重新输入。保存不会调用模型，测试只发送一句问候，可能产生费用。</p>
+    <output id="apiStatus" aria-live="polite"></output>
+    <footer><button type="button" id="forget">清除配置</button><button data-close type="button">取消</button><button type="button" id="testApi">测试连接</button><button class="primary">保存</button></footer>
+  </form>
+</dialog>
+<dialog id="editor"><form id="jobForm">
+  <h2 id="editorTitle">添加岗位</h2><p>粘贴整段招聘信息，识别后请核对字段。也可从扩展导入选中的职位文字。</p>
+  <label>职位描述 *<textarea name="jd" rows="5" required placeholder="公司：示例科技&#10;职位：Java 后端开发&#10;城市：杭州&#10;薪资：18–25K&#10;要求：熟悉 Java、Redis…"></textarea></label>
+  <button type="button" id="recognize">从正文识别字段</button>
+  <div class="pair"><label>公司 *<input name="company" required></label><label>职位名称 *<input name="title" required></label><label>工作城市<input name="city"></label><label>月薪<input name="pay" placeholder="如 18–25K"></label><label>来源<select name="source"><option>其他</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option></select></label><label>发布日期<input name="published" type="date"></label></div>
+  <label>原始链接（建议填写，用于回访和投递）<input name="url" type="url" pattern="https?://.+"></label>
+  <output id="error"></output><footer><button type="button" data-close>取消</button><button class="primary">保存并匹配</button></footer>
+</form></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

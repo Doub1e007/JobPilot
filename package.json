@@ -1,0 +1,16 @@
+{
+  "name": "jobpilot-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@gutenye/ocr-models": "^1.4.2",
+    "mammoth": "^1.13.1",
+    "onnxruntime-web": "^1.31.1",
+    "pdfjs-dist": "^6.5.438",
+    "vite": "^7.3.8"
+  }
+}

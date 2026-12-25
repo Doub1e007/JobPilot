@@ -1,0 +1,7 @@
+private/
+review.json
+resume.*
+.env*
+node_modules/
+dist/
+*.log
