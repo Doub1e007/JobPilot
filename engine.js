@@ -1,6 +1,6 @@
 const terms = 'Java|JavaScript,JS|TypeScript,TS|Python|Go,Golang|Rust|C++|C#|PHP|Kotlin|Swift|Spring Boot,SpringBoot|Spring Cloud,SpringCloud|MyBatis|MySQL|PostgreSQL,Postgres|SQL|Redis|Kafka|RabbitMQ|Elasticsearch|Vue,Vue.js,Vue3|React,React.js|Node.js,Nodejs|HTML|CSS|Linux|Shell|Bash|Docker|Kubernetes,K8s|Jenkins|Git|GitLab|CI/CD,CICD|Nginx|Prometheus|Grafana|Terraform|Ansible|Selenium|Playwright|Cypress|Appium|Pytest|JUnit|JMeter|Postman|接口测试|性能测试|自动化测试|功能测试|测试用例|故障排查|微服务|高并发|Flink|Spark|Hadoop|PyTorch|TensorFlow|RAG|LLM,大模型|机器学习|数据分析'.split('|').map(group => group.split(','));
 
-const negated = /(?:不会|不懂|不熟悉|不了解|不具备|未掌握|没(?:有)?|缺乏|从未|尚未|未曾|未|无)(?:接触|使用|学过|学习|实践|用|掌握)?过?\s*$/;
+const negated = /(?:不会|不懂|不熟悉|不了解|不具备|未掌握|没(?:有)?|缺乏|从未|尚未|未曾|未|无|无需|不要求|无须|暂不|not familiar with|no experience (?:with|in))(?:接触|使用|学过|学习|实践|用|掌握|熟悉|了解)?过?\s*$/i;
 
 export function skills(text) {
   return terms.filter(aliases => aliases.some(alias => {
@@ -9,7 +9,7 @@ export function skills(text) {
     for (const match of text.matchAll(pattern)) {
       const before = text.slice(Math.max(0,match.index - 18),match.index);
       const after = text.slice(match.index + match[0].length);
-      if (negated.test(before) || /^\s*(?:不会|不熟悉|不了解|未掌握|暂无经验|没有经验)/.test(after)) continue;
+      if (negated.test(before.replace(/(?:[a-z+#.]+\s*[、和或]\s*)+$/i,'')) || /^\s*(?:不会|不熟悉|不了解|未掌握|暂无经验|没有经验|经验不限|不做要求)/.test(after)) continue;
       return true;
     }
     return false;
@@ -68,21 +68,59 @@ export function parsePosting(text) {
 
 export const companyKey=name=>String(name||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 
+const brands = [
+  ['腾讯','tencent','深圳市腾讯计算机系统有限公司','腾讯科技（深圳）有限公司'],
+  ['字节跳动','bytedance','北京字节跳动科技有限公司'],
+  ['阿里巴巴','alibaba','阿里巴巴（中国）有限公司'],
+  ['美团','meituan','北京三快科技有限公司'],['京东','jd.com','北京京东世纪贸易有限公司'],
+  ['文远知行','weride'],['拳头游戏','riot games']
+].map(group=>group.map(companyKey));
+
+export function blockedCompany(company, blacklist='') {
+  const key=companyKey(company);
+  return blacklist.split(/[,，、;；\n]/).map(companyKey).some(name=>{
+    if (!name) return false;
+    if (name.startsWith('=')) return key===name.slice(1);
+    return key===name || brands.some(group=>group.includes(name) && group.includes(key)) ||
+      (/[\u4e00-\u9fff]/.test(name) && name.length>=2 && key.includes(name));
+  });
+}
+
+export function matchesTarget(text,target) {
+  const word=companyKey(target);
+  const literal=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const normalized=text.normalize('NFKC').toLowerCase();
+  const pattern=new RegExp(`${/^[a-z]/.test(word)?'(?<![a-z])':''}${literal}${/[a-z]$/.test(word)?'(?![a-z])':''}`);
+  return pattern.test(normalized) || pattern.test(companyKey(text));
+}
+
 export function assess(job, profile, prefs) {
   const required = [], optional = [];
   let bonusSection = false;
   for (const part of job.jd.split(/[，,。；;\n]|(?=加分项[:：])/)) {
-    if (/^\s*(加分项|优先条件|优先考虑)\s*[:：]?\s*$/.test(part)) bonusSection = true;
+    if (/^\s*(加分项|优先条件|优先考虑|任职加分项|nice to have)(?:\s*[:：]|\s*$)/i.test(part)) bonusSection = true;
     if (/^\s*(任职要求|岗位职责|职位要求|必备|基本要求)/.test(part)) bonusSection = false;
-    const bonus = bonusSection || /优先|加分|非必需|非必须|更佳/.test(part);
+    const bonus = bonusSection || /优先|加分|非必需|非必须|更佳|preferred|nice to have/i.test(part);
     (bonus ? optional : required).push(part);
   }
   const core = required.join('，');
-  const terms = skills(core);
+  const alternatives=[];
+  const simplified=core.replace(/(?:[a-z][\w.+#-]*(?:\s+boot)?\s*(?:或者|或|\bor\b)\s*)+[a-z][\w.+#-]*(?:\s+boot)?/gi,phrase=>{
+    const choices=skills(phrase);
+    if (choices.length<2) return phrase;
+    alternatives.push(choices.join(' 或 '));
+    return choices.find(term=>profile.skills.includes(term))||choices[0];
+  });
+  const terms = skills(`${job.title}\n${simplified}`);
   const hits = terms.filter(term => profile.skills.includes(term));
   const missing = terms.filter(term => !profile.skills.includes(term));
   const bonus = skills(optional.join('，')).filter(term => !terms.includes(term));
   const conflicts = [], unknown = [], benefits = [];
+  if (job.summary && job.jd.includes('与列表地点')) unknown.push('标题与列表地点不一致，请核实工作城市');
+  for (const choice of alternatives) {
+    if (!skills(choice).some(term=>profile.skills.includes(term))) unknown.push(`至少一项待核实：${choice}`);
+    else benefits.push(`满足备选项：${choice}`);
+  }
   const places = (job.city || '').split(/[、,，\/／;；]/).map(place => place.trim().replace(/[·\s—–－\-（(].*$/, '').replace(/市.*$/,'')).filter(Boolean);
   const remote = place => /^(全国|全职|纯|全)?远程(办公|工作)?$/.test(place);
   if (!places.length && prefs.cities.length) unknown.push('工作地点未注明');
@@ -113,16 +151,19 @@ export function assess(job, profile, prefs) {
     if (info.replace(/(?:不是|非|不|无|无需|拒绝|不涉及)(?:接受)?\s*(外包|驻场|派遣|大小周|出差)/g,'').includes(condition)) conflicts.push(`不接受${condition}`);
   }
   const parts = value => (value || '').split(/[,，、;；\n]/).map(part => part.trim()).filter(Boolean);
-  const blocked=parts(prefs.blacklist).some(name => companyKey(job.company).includes(companyKey(name)));
+  const blocked=blockedCompany(job.company,prefs.blacklist);
   if (blocked) conflicts.unshift('公司在排除名单中');
+  if (job.summary) unknown.push('仅收录职位摘要，需核对完整任职要求');
   const targets = parts(prefs.targets);
-  if (targets.some(target => job.title.toLowerCase().includes(target.toLowerCase()))) benefits.push('符合目标岗位');
+  if (targets.some(target=>matchesTarget(job.title,target))) benefits.push('符合目标岗位');
   else if (targets.length && prefs.strictRole) conflicts.push('职位名称与目标岗位不符');
   for (const preference of parts(prefs.favor)) if (info.includes(preference)) benefits.push(preference);
   if (!terms.length) unknown.push('岗位技能信息不足');
-  else if (terms.length === 1 && /资深|高级|专家|架构师|负责人|总监|经理|主管|senior|lead/i.test(job.title)) unknown.push('仅识别到一项核心技能，需核实岗位级别与职责');
+  else if (terms.length === 1) unknown.push('仅识别到一项核心技能，需核实岗位职责');
+  if (/资深|高级|专家|架构师|负责人|总监|经理|主管|senior|lead/i.test(job.title) && minYears===null) unknown.push('需核实岗位级别与经验要求');
   const bonusHits = bonus.filter(term => profile.skills.includes(term));
   const ratio = terms.length ? hits.length / terms.length : 0;
+  if (hits.length && ratio<0.5) unknown.push('核心技能证据不足一半，请核实岗位方向');
   const group = conflicts.length ? 3 : unknown.length || !profile.skills.length || !hits.length ? 2 : missing.length ? 1 : 0;
   const reason = conflicts[0] || unknown[0] || (!profile.skills.length ? '请先补充简历' : !hits.length ? '尚未找到相关技能证据' : missing.length ? `待核实 ${missing.slice(0,3).join('、')}` : `${hits.slice(0,3).join('、')} 等技能均有提及`);
   return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank:ratio + .12 * benefits.length + .03 * bonusHits.length};

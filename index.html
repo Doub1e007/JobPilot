@@ -19,7 +19,7 @@
   </div>
   <div class="railEnd">
     <button id="switch"></button>
-    <div id="mode"><img src="/avatar.svg" width="38" height="38" alt=""><div><b></b><small></small></div></div>
+    <div id="mode"><div><b></b><small></small></div></div>
   </div>
 </aside>
 <main>
@@ -27,22 +27,42 @@
     <button id="upload"><i data-icon="upload"></i><span>导入简历</span></button>
     <button id="add" class="primary"><i data-icon="plus"></i>添加岗位</button>
   </div></div>
-  <div id="demoNote" hidden><i data-icon="info"></i><span>示例空间 · 虚构岗位的收藏与追踪不保存。保存简历、岗位或偏好将返回个人空间。</span><button id="leave">退出示例</button></div>
+  <div id="demoNote" hidden><span>示例岗位和简历仅供体验，操作不会保存。</span><button id="leave">退出示例</button></div>
   <div id="screen"></div>
   <section id="discovery" hidden>
     <div class="filterPanel card"><div id="subnav" class="tabs"></div>
-    <div class="tools">
-      <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="搜索岗位、公司、城市或技能" aria-label="搜索岗位"></label>
+    <div class="tools findBar">
+      <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="岗位、公司、城市" aria-label="搜索岗位、公司、城市或技能"></label>
+      <button id="toggleFilters" aria-expanded="false" aria-controls="extraFilters"><i data-icon="sliders"></i><span>筛选</span></button>
+      <select id="order" aria-label="排序"><option>推荐排序</option><option>最新添加</option><option>最近浏览</option></select>
+    </div>
+    <div class="careerTools" id="extraFilters" hidden>
+      <select id="recruit" aria-label="招聘类型"><option value="">全部岗位</option><option>社会招聘</option><option>校园招聘</option><option>待确认</option></select>
+      <select id="campus" aria-label="校招类别" hidden><option value="">全部校招</option><option value="graduate">应届生</option><option value="intern">实习生</option></select>
+      <select id="cohort" aria-label="毕业年份" hidden><option value="">全部毕业年份</option></select>
       <select id="source" aria-label="来源"><option value="">全部来源</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option><option>其他</option></select>
       <select id="group" aria-label="推荐结论"><option value="">全部结论</option><option>优先考虑</option><option>可以尝试</option><option>待核实</option><option>不建议投</option></select>
-      <select id="order" aria-label="排序"><option>推荐排序</option><option>最新添加</option><option>最近浏览</option></select>
+      <label><input type="checkbox" id="compact"> 紧凑模式</label>
       <button id="reset">重置</button>
     </div>
-    <div id="bulk" class="tools"></div></div><div id="results"></div>
+    <div id="bulk" class="tools"></div></div><div id="browse"><div id="results"></div></div>
   </section>
 </main>
 <dialog id="drawer" aria-label="岗位详情"></dialog>
 <output id="toast" role="status" hidden></output>
+<dialog id="collectDialog" aria-labelledby="collectHeading">
+  <div class="line"><h2 id="collectHeading">自动收集岗位</h2><button data-close aria-label="关闭收集设置"><i data-icon="close"></i></button></div>
+  <p>收集公开技术岗。平台精选只提供部分摘要，遇到验证将停止读取该来源。本机筛选，不发送简历、偏好或 API Key，不会自动投递。</p>
+  <div class="collectScope"><div><small>当前求职偏好</small><b id="collectScope"></b></div><button id="changeScope">调整偏好</button></div>
+  <h3>招聘来源 <small>可多选</small></h3><div id="feedChoices"></div>
+  <div class="pair">
+    <label>更新频率<select id="collectHours"><option value="1">每小时</option><option value="6">每 6 小时</option><option value="12">每 12 小时</option><option value="24">每天</option></select></label>
+    <label>每轮精选上限<select id="collectLimit"><option value="10">10 个</option><option value="30">30 个</option><option value="50">50 个</option></select></label>
+  </div>
+  <p>开启后立即执行，个人工作台打开期间定时更新，错过的更新下次打开时补跑。来源缓存 15 分钟，岗位是否在招以官网为准。</p>
+  <output id="collectStatus" role="status"></output>
+  <footer><button id="collectPause">暂停</button><button id="collectOnce">立即收集一次</button><button class="primary" id="collectEnable">开启自动收集</button></footer>
+</dialog>
 <dialog id="resume" aria-labelledby="resumeHeading">
     <h2 id="resumeHeading">导入简历</h2>
     <p>在本机解析，完成后可在校对页对照原件修改。</p>
@@ -132,7 +152,7 @@
   <h3>优先考虑</h3><div id="favor" class="tagPicker"></div>
   </section>
   <section id="prefBlock" hidden>
-  <h3>排除公司 <small id="blockCount"></small></h3><small>名称含已选关键词的公司将从推荐中隐藏，不影响收藏和跟进记录。</small>
+  <h3>排除公司 <small id="blockCount"></small></h3><small>中文关键词包含匹配，英文整名匹配，部分品牌含常用别名。仅屏蔽指定全名请添加「=公司全名」。不影响收藏和跟进。</small>
   <div id="blacklist" class="tagPicker">
     <div class="pickedTags" aria-live="polite"></div>
     <div class="newTag"><i data-icon="search"></i><input id="companySearch" type="search" placeholder="公司名、简称或拼音首字母" aria-label="搜索排除公司" autocomplete="off" aria-controls="companyMenu" aria-expanded="false"><button type="button" id="toggleCompanies">展开</button></div>
@@ -165,6 +185,7 @@
   <button type="button" id="recognize">从正文识别字段</button>
   <div class="pair"><label>公司 *<input name="company" required></label><label>职位名称 *<input name="title" required></label><label>工作城市<input name="city"></label><label>月薪<input name="pay" placeholder="如 18–25K"></label><label>来源<select name="source"><option>其他</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option></select></label><label>发布日期<input name="published" type="date"></label></div>
   <label>原始链接（建议填写，用于回访和投递）<input name="url" type="url" pattern="https?://.+"></label>
+  <label>招聘类型<select name="recruitType"><option value="">自动识别</option><option>社会招聘</option><option>校园招聘</option><option>待确认</option></select></label>
   <output id="error"></output><footer><button type="button" data-close>取消</button><button class="primary">保存并匹配</button></footer>
 </form></dialog>
 <script type="module" src="/app.js"></script>

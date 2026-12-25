@@ -1,3 +1,5 @@
+import {ask} from './personal-data.js';
+
 const byId = id => document.getElementById(id);
 const modal = byId('apiDialog');
 const form = byId('apiForm');
@@ -76,11 +78,18 @@ export function attachAnalysis(data, onSuccess) {
   analyze.onclick = async () => {
     if (!config.model) return openSettings();
     if (!data.resume) { answer.textContent = '请先导入简历。'; return; }
-    if (!confirm(`将简历全文、求职偏好（含排除公司）、岗位名称、城市、薪资和描述发送到以下服务？\n\n${config.baseUrl}\n模型：${config.model}\n\n请确认已移除个人敏感信息。服务商可能按用量收费。`)) return;
+    const {revision,baseUrl,model}=config;
+    const payload={...data};
+    delete payload.blacklist;
+    const masked=JSON.stringify(payload,null,2).replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi,'[邮箱]').replace(/\b\d{17}[\dXx]\b/g,'[证件号]').replace(/(?:\+?86[- ]?)?1[3-9]\d(?:[- ]?\d){8}/g,'[手机]').replace(/(姓名\s*[:：]\s*)[\u4e00-\u9fff·]{2,6}/g,'$1[姓名]');
+    const preview=await ask(`仅发送下方内容至 ${baseUrl} · ${model}，可能收费。已移除排除名单并尝试遮盖联系方式，请核对并编辑剩余身份信息，保留 JSON 格式。`,'确认发送',masked);
+    if (!preview) return;
+    let approved;
+    try { approved=JSON.parse(preview); } catch { answer.textContent='格式有误，未发送。请保留 JSON 引号与括号。';return; }
     analyze.disabled = true;
     answer.textContent = '正在复核…';
     try {
-      answer.textContent = (await call('review',{data,revision:config.revision})).text;
+      answer.textContent = (await call('review',{data:approved,revision})).text;
       onSuccess(answer.textContent);
     } catch (error) { answer.textContent = error.message; await sync(); }
     finally { analyze.disabled = false; }
