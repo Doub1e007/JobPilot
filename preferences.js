@@ -83,6 +83,8 @@ export function initPreferences(update,getJobs) {
   byId('preferences').onclick = () => openPreferences();
   function openPreferences(section='prefBasics') {
     draft = new Set(preferences.cities);
+    byId('identity').value=preferences.identity||'';
+    byId('graduation').value=preferences.graduation||'';
     byId('remote').checked = preferences.remote;
     pickers.open(preferences);
     byId('strictRole').checked = !!preferences.strictRole;
@@ -94,6 +96,7 @@ export function initPreferences(update,getJobs) {
     dialog.scrollTop = 0;
   }
   byId('saveLocation').onclick = () => {
+    if (!byId('graduation').validity.valid) {selectSection('prefRoles');byId('graduation').reportValidity();return;}
     if (byId('salaryHint').classList.contains('invalid') || !byId('minimum').validity.valid || !byId('ideal').validity.valid) {
       selectSection('prefBasics');
       byId('salaryHint').scrollIntoView({block:'nearest'});
@@ -102,6 +105,7 @@ export function initPreferences(update,getJobs) {
     const values=pickers.read();
     if (!values) return;
     preferences = {cities:[...draft], remote:byId('remote').checked, strictRole:byId('strictRole').checked,
+      identity:byId('identity').value,graduation:byId('graduation').value,
       exclude:[...byId('exclude').querySelectorAll(':checked')].map(input => input.value)};
     Object.assign(preferences,values);
     localStorage.setItem('preferences', JSON.stringify(preferences));

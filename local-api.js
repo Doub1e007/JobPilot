@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getFeed } from './job-feeds.js';
+import { getFeed, jobDescription, companyDirectory } from './job-feeds.js';
 
 class ApiError extends Error {}
 
@@ -60,6 +60,8 @@ export function createApi() {
       const describe = config => config ? {baseUrl:config.baseUrl, model:config.model, revision:config.revision} : {};
       switch (request.url) {
         case '/jobs': return reply(await getFeed(input.source));
+        case '/description': return reply(await jobDescription(input.feedId));
+        case '/companies': return reply(await companyDirectory());
         case '/status': return reply(describe(previous));
         case '/clear':
           sessions.delete(token);

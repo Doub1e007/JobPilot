@@ -1,19 +1,22 @@
+import {eligibility} from './eligibility.js';
+
 const terms = 'Java|JavaScript,JS|TypeScript,TS|Python|Go,Golang|Rust|C++|C#|PHP|Kotlin|Swift|Spring Boot,SpringBoot|Spring Cloud,SpringCloud|MyBatis|MySQL|PostgreSQL,Postgres|SQL|Redis|Kafka|RabbitMQ|Elasticsearch|Vue,Vue.js,Vue3|React,React.js|Node.js,Nodejs|HTML|CSS|Linux|Shell|Bash|Docker|Kubernetes,K8s|Jenkins|Git|GitLab|CI/CD,CICD|Nginx|Prometheus|Grafana|Terraform|Ansible|Selenium|Playwright|Cypress|Appium|Pytest|JUnit|JMeter|Postman|接口测试|性能测试|自动化测试|功能测试|测试用例|故障排查|微服务|高并发|Flink|Spark|Hadoop|PyTorch|TensorFlow|RAG|LLM,大模型|机器学习|数据分析'.split('|').map(group => group.split(','));
 
 const negated = /(?:不会|不懂|不熟悉|不了解|不具备|未掌握|没(?:有)?|缺乏|从未|尚未|未曾|未|无|无需|不要求|无须|暂不|not familiar with|no experience (?:with|in))(?:接触|使用|学过|学习|实践|用|掌握|熟悉|了解)?过?\s*$/i;
 
+const skillPatterns=terms.map(aliases=>aliases.map(alias=>new RegExp(`(?<![a-z0-9])${alias.replace(/[.+]/g,'\\$&')}(?![a-z0-9])`,'ig')));
+
 export function skills(text) {
-  return terms.filter(aliases => aliases.some(alias => {
-    const literal = alias.replace(/[.+]/g, '\\$&');
-    const pattern = new RegExp(`(?<![a-z0-9])${literal}(?![a-z0-9])`, 'ig');
+  return terms.filter((aliases,index)=>skillPatterns[index].some(pattern=>{
     for (const match of text.matchAll(pattern)) {
       const before = text.slice(Math.max(0,match.index - 18),match.index);
       const after = text.slice(match.index + match[0].length);
+      if (/^go$/i.test(match[0]) && (/\b(?:to|will|can|must|let['’]s)\s+$/i.test(before) || /^(?:[- ](?:to|live|getter|ahead|beyond|through|out|into|on|further)\b)/i.test(after))) continue;
       if (negated.test(before.replace(/(?:[a-z+#.]+\s*[、和或]\s*)+$/i,'')) || /^\s*(?:不会|不熟悉|不了解|未掌握|暂无经验|没有经验|经验不限|不做要求)/.test(after)) continue;
       return true;
     }
     return false;
-  })).map(aliases => aliases[0]);
+  })).map(aliases=>aliases[0]);
 }
 
 export const degrees = ['高中','中专','大专','本科','硕士','博士'];
@@ -111,21 +114,28 @@ export function assess(job, profile, prefs) {
     alternatives.push(choices.join(' 或 '));
     return choices.find(term=>profile.skills.includes(term))||choices[0];
   });
+  const titleSkills=skills(job.title);
+  const critical=new Set([...titleSkills,...skills(simplified.split('，').filter(part=>/必须|精通|必备|硬性|must have|required/i.test(part)).join('，'))]);
   const terms = skills(`${job.title}\n${simplified}`);
   const hits = terms.filter(term => profile.skills.includes(term));
   const missing = terms.filter(term => !profile.skills.includes(term));
   const bonus = skills(optional.join('，')).filter(term => !terms.includes(term));
   const conflicts = [], unknown = [], benefits = [];
+  eligibility(job,prefs,conflicts,unknown);
+  const keyGaps=missing.filter(term=>critical.has(term));
+  if (keyGaps.length) unknown.push(`缺少核心技能证据：${keyGaps.join('、')}`);
+  if (job.missingRuns>=2) unknown.push('连续两次未出现在完整岗位列表，请核实是否在招');
+  if (job.detailStale) unknown.push('岗位列表有变化，建议刷新任职要求');
   if (job.summary && job.jd.includes('与列表地点')) unknown.push('标题与列表地点不一致，请核实工作城市');
   for (const choice of alternatives) {
     if (!skills(choice).some(term=>profile.skills.includes(term))) unknown.push(`至少一项待核实：${choice}`);
     else benefits.push(`满足备选项：${choice}`);
   }
   const places = (job.city || '').split(/[、,，\/／;；]/).map(place => place.trim().replace(/[·\s—–－\-（(].*$/, '').replace(/市.*$/,'')).filter(Boolean);
-  const remote = place => /^(全国|全职|纯|全)?远程(办公|工作)?$/.test(place);
+  const remote = place => /^(?:(?:全国|全职|纯|全)?远程(?:办公|工作)?|remote)$/i.test(place);
   if (!places.length && prefs.cities.length) unknown.push('工作地点未注明');
   if (places.length && !places.some(place => remote(place) ? prefs.remote : !prefs.cities.length || prefs.cities.includes(place) || place === '全国')) {
-    conflicts.push(`地点不符：${job.city}`);
+    (job.summary && job.jd.includes('与列表地点')?unknown:conflicts).push(`地点不符：${job.city}`);
   }
   const salary = payRange(job.pay);
   if (+prefs.minimum) {
@@ -134,26 +144,26 @@ export function assess(job, profile, prefs) {
     else if (salary[0] < +prefs.minimum) unknown.push(`需确认能否达到 ${prefs.minimum}K`);
   }
   if (+prefs.ideal && salary?.[0] >= +prefs.ideal) benefits.push('达到理想薪资');
-  const minDegree = degree(core.replace(/学历不限|不限学历/g,''));
+  const minDegree = degree(core.replace(/学历不限|不限学历/g,'')) || (/bachelor['’]?s? degree/i.test(core)?'本科':'');
   if (minDegree) {
     if (!profile.degree) unknown.push(`学历要求：${minDegree}`);
-    else if (degrees.indexOf(profile.degree) < degrees.indexOf(minDegree)) conflicts.push(`要求${minDegree}，简历为${profile.degree}`);
+    else if (degrees.indexOf(profile.degree) < degrees.indexOf(minDegree)) (/学历.{0,10}放宽|同等经验|equivalent experience/i.test(core)?unknown:conflicts).push(`要求${minDegree}，简历为${profile.degree}`);
   }
   const experience = required.find(part => yearsPattern.test(part) && !/薪|公司成立|管理经验|年假|年终|以下|以内|年制/.test(part) && /经验|年及?以上|开发|工作|年限|年[+＋]|[-~–—至到]\s*\d+年/.test(part));
-  const minYears = years(experience || '');
+  const english=core.match(/\b(\d{1,2})(?:\s*[-–~]\s*\d{1,2})?\+?\s*years?['’]?\s+(?:of\s+)?(?:relevant |work |professional |software |development |engineering |industry )*experience/i);
+  const minYears = years(experience || '') ?? (english?Number(english[1]):null);
   if (minYears !== null) {
     if (profile.years === null) unknown.push(`需确认 ${minYears} 年经验`);
-    else if (profile.years < minYears) conflicts.push(`需要 ${minYears} 年经验，当前 ${profile.years} 年`);
+    else if (profile.years < minYears) {
+      const flexible=/优秀者.{0,8}放宽|年限.{0,8}放宽|经验.{0,8}放宽|年限不限/.test(job.jd);
+      (flexible?unknown:conflicts).push(`需要 ${minYears} 年经验，当前 ${profile.years} 年${flexible?'，可尝试争取放宽':''}`);
+    }
   }
   if (/管理经验|带队经验|带团队/.test(core)) unknown.push('核实团队管理经历');
   const info = [job.title, job.jd].join(' ');
-  for (const condition of prefs.exclude || []) {
-    if (info.replace(/(?:不是|非|不|无|无需|拒绝|不涉及)(?:接受)?\s*(外包|驻场|派遣|大小周|出差)/g,'').includes(condition)) conflicts.push(`不接受${condition}`);
-  }
   const parts = value => (value || '').split(/[,，、;；\n]/).map(part => part.trim()).filter(Boolean);
   const blocked=blockedCompany(job.company,prefs.blacklist);
   if (blocked) conflicts.unshift('公司在排除名单中');
-  if (job.summary) unknown.push('仅收录职位摘要，需核对完整任职要求');
   const targets = parts(prefs.targets);
   if (targets.some(target=>matchesTarget(job.title,target))) benefits.push('符合目标岗位');
   else if (targets.length && prefs.strictRole) conflicts.push('职位名称与目标岗位不符');
@@ -162,11 +172,13 @@ export function assess(job, profile, prefs) {
   else if (terms.length === 1) unknown.push('仅识别到一项核心技能，需核实岗位职责');
   if (/资深|高级|专家|架构师|负责人|总监|经理|主管|senior|lead/i.test(job.title) && minYears===null) unknown.push('需核实岗位级别与经验要求');
   const bonusHits = bonus.filter(term => profile.skills.includes(term));
-  const ratio = terms.length ? hits.length / terms.length : 0;
+  const weight=term=>critical.has(term)?3:1;
+  const total=values=>values.reduce((sum,term)=>sum+weight(term),0);
+  const ratio = terms.length ? total(hits) / total(terms) : 0;
   if (hits.length && ratio<0.5) unknown.push('核心技能证据不足一半，请核实岗位方向');
   const group = conflicts.length ? 3 : unknown.length || !profile.skills.length || !hits.length ? 2 : missing.length ? 1 : 0;
   const reason = conflicts[0] || unknown[0] || (!profile.skills.length ? '请先补充简历' : !hits.length ? '尚未找到相关技能证据' : missing.length ? `待核实 ${missing.slice(0,3).join('、')}` : `${hits.slice(0,3).join('、')} 等技能均有提及`);
-  return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank:ratio + .12 * benefits.length + .03 * bonusHits.length};
+  return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank:ratio + .12 * benefits.length + .03 * bonusHits.length - (job.summary ? .08 : 0)};
 }
 
 async function recognize(worker,canvas,signal,report) {

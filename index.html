@@ -61,6 +61,7 @@
   </div>
   <p>开启后立即执行，个人工作台打开期间定时更新，错过的更新下次打开时补跑。来源缓存 15 分钟，岗位是否在招以官网为准。</p>
   <output id="collectStatus" role="status"></output>
+  <details id="skipped" hidden><summary id="skipCount"></summary><small>仅保留当前页面最近一轮结果，不含已屏蔽企业。找回后可在收藏中查看。</small><input id="skipQuery" type="search" placeholder="搜索岗位、公司或过滤原因"><div id="skipRows"></div></details>
   <footer><button id="collectPause">暂停</button><button id="collectOnce">立即收集一次</button><button class="primary" id="collectEnable">开启自动收集</button></footer>
 </dialog>
 <dialog id="resume" aria-labelledby="resumeHeading">
@@ -142,6 +143,7 @@
   <small id="salaryHint" aria-live="polite"></small>
   </section>
   <section id="prefRoles" hidden>
+  <div class="pair"><label>求职身份<select id="identity"><option value="">未指定</option><option>社招</option><option>应届</option><option>实习</option></select></label><label>毕业年份（选填）<input id="graduation" type="number" min="1950" max="2100" placeholder="例如 2027"></label></div>
   <h3>目标岗位关键词</h3>
   <small>可多选，职位名称含任一关键词即匹配。</small>
   <div id="targets" class="tagPicker"></div>

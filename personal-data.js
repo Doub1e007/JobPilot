@@ -19,7 +19,7 @@ export function validateBackup(file) {
     'jobpilot.versions':value=>Array.isArray(value) && value.every(profile),
     'jobpilot.collection':value=>object(value) && strings(value.ids) && value.ids.length<=sources.length && value.ids.every(id=>sources.some(source=>source.id===id)) && [1,6,12,24].includes(value.hours) && [10,30,50].includes(value.limit),
     'jobpilot.companyHistory':strings,
-    'jobpilot.research':value=>Array.isArray(value) && value.every(item=>object(item) && typeof item.company==='string' && typeof item.note==='string')
+    'jobpilot.research':value=>Array.isArray(value) && value.every(item=>object(item) && typeof item.company==='string' && typeof item.note==='string' && ['contract','insurer','evidence'].every(key=>item[key]==null || typeof item[key]==='string'))
   };
   if (!Array.isArray(data.positions)) throw Error('备份缺少岗位列表');
   for (const key of keys) if (data[key]!=null && !checks[key](data[key])) throw Error(`备份字段无效：${key}`);

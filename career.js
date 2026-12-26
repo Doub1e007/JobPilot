@@ -1,16 +1,6 @@
 import {skills} from './engine.js';
 
-export function recruiting(job) {
-  const text=`${job.title} ${job.jd}`;
-  const years=[...text.matchAll(/(20\d{2})\s*(?:届|年毕业)/g)].map(match=>match[1]);
-  for (const match of text.matchAll(/(?<!\d)(\d{2})\s*(?:届|校招)/g)) years.push(`20${match[1]}`);
-  const intern=/实习|\bintern(ship)?\b/i.test(job.title) || /招聘实习生|实习岗位/.test(job.jd);
-  const graduate=/应届|new grad|graduate program/i.test(text) || years.length>0;
-  const campus=intern || graduate || /校招|校园招聘/.test(text) || job.feedId?.startsWith('boss-campus:');
-  const social=job.feedId?.startsWith('tencent:') || /社招|社会招聘|[1-9]\d*\s*年(?:以上|工作经验|开发经验)/.test(text);
-  const type=job.recruitType || (social && campus?'待确认':social?'社会招聘':campus?'校园招聘':'待确认');
-  return {type,years:[...new Set(years)],intern,graduate};
-}
+export {recruiting} from './eligibility.js';
 
 export function original(value) {
   const url=URL.parse(value);
@@ -48,7 +38,8 @@ export function recordStage(job,stage,resume,outcome='') {
 export function agenda(jobs) {
   return jobs.filter(job=>job.stage && job.stage!=='已结束').map(job=>{
     const last=job.history?.at(-1)?.at || job.appliedAt;
-    const time=job.nextAt?Date.parse(job.nextAt):job.stage==='已投递' && last?last+5*86400000:NaN;
+    const days={'已投递':5,'已沟通':3,'面试中':3}[job.stage];
+    const time=job.nextAt?Date.parse(job.nextAt):days && last?last+days*86400000:NaN;
     return {job,time,label:job.nextAt?job.eventType||'跟进':'建议跟进'};
   }).filter(item=>Number.isFinite(item.time)).sort((left,right)=>left.time-right.time);
 }
