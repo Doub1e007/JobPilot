@@ -19,6 +19,24 @@ export function signalsFor(job) {
   return evidence;
 }
 
+export function employerClues(jobs) {
+  const names=new Set();
+  for (const job of jobs) {
+    if (/(?:公司|企业|事务所)$/.test(job.company)) names.add(job.company);
+    for (const match of job.jd.matchAll(/(?:签约主体|用人单位|签订劳动合同的公司|招聘主体|公司全称|合同主体)\s*[:：为]\s*([\u4e00-\u9fffA-Za-z0-9（）()]{2,60}(?:有限公司|有限责任公司|事务所))/g)) names.add(match[1]);
+  }
+  return [...names];
+}
+
+export function employerNotes(entry) {
+  if (!entry) return [];
+  const alerts=[];
+  if (entry.contract && entry.insurer && companyKey(entry.contract)!==companyKey(entry.insurer)) alerts.push('签约与参保名称不同，请核实关系');
+  if (entry.legalName && entry.contract && companyKey(entry.legalName)!==companyKey(entry.contract)) alerts.push('工商记录与合同主体不同，请核实实际雇主');
+  if (entry.findings) alerts.push(`个人核查线索：${entry.findings}`);
+  return alerts;
+}
+
 export function companyMatches(rows,value) {
   const key=companyKey(value);
   if (key.length<2) return [];

@@ -2,12 +2,19 @@ import {assess,companyKey,profileOf} from './engine.js';
 
 export function applicationOptions(job,resumes,prefs) {
   return resumes.filter(resume=>resume.text).map(resume=>{
-    const result=assess(job,profileOf(resume.text,resume),prefs);
-    const {hits,missing,group,rank,reason}=result;
-    const focus=hits.slice(0,3).join('、');
-    const intro=focus?`我的简历中提到了${focus}，希望了解这些技术在团队中的实际应用。`:'';
-    const greeting=`您好，我想应聘贵公司的「${job.title}」。${intro}方便介绍一下这个岗位目前负责的项目和招聘进度吗？`;
-    return {name:resume.name||'当前简历',hits,missing,group,rank,reason,greeting};
+    const profile=profileOf(resume.text,resume);
+    const result=assess(job,profile,prefs);
+    const {hits,missing,group,rank,reason,experienceMatch}=result;
+    const years=profile.years>0?`我有 ${profile.years} 年工作经验。`:'';
+    const excerpt=experienceMatch.related.find(item=>item.line.length<=105 && !/@|\d{8,}|微信|手机号|电话|住址|身份证/.test(item.line));
+    const intro=years+(excerpt?`${excerpt.line.replace(/^[•·\-\s]+/,'')}。`:'');
+    const greeting=`您好，看到贵司在招${job.title}。${intro}想了解下这个岗位还在招吗？`;
+    const drafts={首次沟通:greeting,邮件投递:`您好！\n\n我想应聘贵司的${job.title}。${intro}\n希望有机会进一步交流，感谢您的时间。`,
+      内推请求:`你好，想请教下${job.company}的${job.title}。${intro}如果你觉得方向合适，方便帮忙内推吗？`,
+      进度跟进:`您好，想跟进一下${job.title}的招聘进度。是否还有我需要补充的材料？谢谢！`,
+      确认条件:`您好，想确认一下${job.title}的实际工作地点、劳动合同签约主体和固定月薪范围，方便介绍一下吗？`,
+      面试致谢:`您好，感谢您抽时间交流${job.title}的工作内容。请问后续还有哪些环节，预计什么时候会有反馈？`};
+    return {name:resume.name||'当前简历',resume,hits,missing,group,rank,reason,greeting,drafts,experienceMatch};
   }).sort((left,right)=>left.group-right.group || right.rank-left.rank);
 }
 

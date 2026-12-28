@@ -3,7 +3,7 @@ import { cpSync, createReadStream } from 'node:fs';
 import { join } from 'node:path';
 
 function register(server) {
-  server.middlewares.use('/jobpilot-api', createApi());
+  server.middlewares.use('/jobpilot-api', createApi(server.httpServer));
 }
 
 const resources = new Map([
@@ -13,7 +13,7 @@ const resources = new Map([
 
 export default {
   worker:{format:'es'},
-  optimizeDeps:{include:['onnxruntime-web/wasm']},
+  optimizeDeps:{include:['onnxruntime-web/wasm','jszip']},
   server: {host:'127.0.0.1'},
   preview: {host:'127.0.0.1'},
   plugins: [{name:'local-model-api', configureServer:register, configurePreviewServer:register}, {

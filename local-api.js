@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getFeed, jobDescription, companyDirectory } from './job-feeds.js';
+import { backgroundFeeds } from './background.js';
 
 class ApiError extends Error {}
 
@@ -36,8 +37,10 @@ async function completion(config, data) {
   return text.trim();
 }
 
-export function createApi() {
+export function createApi(server) {
   const sessions = new Map();
+  const background=backgroundFeeds();
+  server?.once('close',background.close);
   return async (request, response) => {
     const reply = (payload, status = 200) => {
       response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -48,6 +51,7 @@ export function createApi() {
         request.headers['content-type'] !== 'application/json') return reply({error:'仅支持本机工作台访问。'},403);
     const token = cookie?.match(/(?:^|;\s*)jobpilot=([\w-]+)/)?.[1];
     const previous = sessions.get(token);
+    const worker=cookie?.match(/(?:^|;\s*)jobpilotFeeds=([\w-]+)/)?.[1];
     try {
       let size = 0;
       const chunks = [];
@@ -59,7 +63,17 @@ export function createApi() {
       const input = JSON.parse(Buffer.concat(chunks).toString());
       const describe = config => config ? {baseUrl:config.baseUrl, model:config.model, revision:config.revision} : {};
       switch (request.url) {
-        case '/jobs': return reply(await getFeed(input.source));
+        case '/jobs': return reply(background.snapshot(worker,input.source,input.since) || await getFeed(input.source));
+        case '/background': {
+          if (input.action==='start') {
+            const id=worker||randomUUID();
+            if (!background.start(id,input.ids,input.hours)) return reply({error:'请检查来源和更新频率'},400);
+            response.setHeader('Set-Cookie',`jobpilotFeeds=${id}; HttpOnly; SameSite=Strict; Path=/jobpilot-api; Max-Age=604800`);
+            return reply(background.status(id));
+          }
+          if (input.action==='stop') background.stop(worker);
+          return reply(background.status(worker));
+        }
         case '/description': return reply(await jobDescription(input.feedId));
         case '/companies': return reply(await companyDirectory());
         case '/status': return reply(describe(previous));

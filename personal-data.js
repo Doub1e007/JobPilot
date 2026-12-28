@@ -12,18 +12,25 @@ export function validateBackup(file) {
   const data=file.data;
   const checks={
     positions:value=>Array.isArray(value) && value.every(job=>object(job) && ['id','title','company','jd'].every(key=>typeof job[key]==='string' && job[key].trim()) &&
-      ['city','pay','source','url','feedId','stage','published','recruitType'].every(key=>job[key]==null || typeof job[key]==='string') &&
+      ['city','pay','source','url','feedId','stage','published','recruitType','resumeName','endReason'].every(key=>job[key]==null || typeof job[key]==='string') &&
+      (job.practice==null || Array.isArray(job.practice) && job.practice.every(item=>object(item) && Number.isFinite(item.at) && ['question','answer','weak'].every(key=>typeof item[key]==='string'))) &&
+      (job.terms==null || object(job.terms) && ['months','monthly'].every(key=>Number.isFinite(Number(job.terms[key])))) &&
       (!job.history || Array.isArray(job.history) && job.history.every(entry=>object(entry) && Number.isFinite(entry.at) && typeof entry.label==='string'))) && new Set(value.map(job=>job.id)).size===value.length,
     preferences:value=>object(value) && strings(value.cities) && value.cities.every(city=>catalog.some(item=>item.name===city)) && strings(value.exclude||[]) && ['targets','blacklist','favor'].every(key=>typeof (value[key]??'')==='string') && ['minimum','ideal'].every(key=>value[key]==null || Number.isFinite(Number(value[key]))),
     'jobpilot.profile':profile,
     'jobpilot.versions':value=>Array.isArray(value) && value.every(profile),
     'jobpilot.collection':value=>object(value) && strings(value.ids) && value.ids.length<=sources.length && value.ids.every(id=>sources.some(source=>source.id===id)) && [1,6,12,24].includes(value.hours) && [10,30,50].includes(value.limit),
     'jobpilot.companyHistory':strings,
-    'jobpilot.research':value=>Array.isArray(value) && value.every(item=>object(item) && typeof item.company==='string' && typeof item.note==='string' && ['contract','insurer','evidence'].every(key=>item[key]==null || typeof item[key]==='string'))
+    'jobpilot.research':value=>Array.isArray(value) && value.every(item=>object(item) && typeof item.company==='string' && typeof item.note==='string' && ['contract','insurer','evidence','legalName','operation','findings','creditCode'].every(key=>item[key]==null || typeof item[key]==='string'))
   };
   if (!Array.isArray(data.positions)) throw Error('备份缺少岗位列表');
+  const rules=data.preferences?.subscriptions??[];
+  if (data.preferences?.identity && !['社招','应届','实习'].includes(data.preferences.identity)) throw Error('求职身份无效');
+  if (data.preferences?.graduation && !/^\d{4}$/.test(data.preferences.graduation)) throw Error('毕业年份无效');
+  if (!Array.isArray(rules) || rules.length>6 || !rules.every(rule=>object(rule) && typeof rule.name==='string' && rule.name.trim() && strings(rule.cities) && rule.cities.every(name=>catalog.some(city=>city.name===name)) && typeof rule.targets==='string' && typeof (rule.employer??'')==='string' && Number.isFinite(Number(rule.minimum)) && Number(rule.minimum)>=0)) throw Error('订阅条件无效');
+  if (![undefined,0,4,8,16].includes(data['jobpilot.collection']?.budget)) throw Error('补全数量无效');
   for (const key of keys) if (data[key]!=null && !checks[key](data[key])) throw Error(`备份字段无效：${key}`);
-  if (data['jobpilot.collection']) data['jobpilot.collection'].enabled=false;
+  if (data['jobpilot.collection']) Object.assign(data['jobpilot.collection'],{enabled:false,background:false});
   return data;
 }
 
@@ -38,6 +45,8 @@ export function replaceData(data) {
     throw Error('存储空间不足，未恢复备份');
   }
   localStorage.removeItem('jobpilot.collectionReport');
+  localStorage.removeItem('jobpilot.skipped');
+  localStorage.removeItem('jobpilot.detailAttempts');
   location.reload();
 }
 

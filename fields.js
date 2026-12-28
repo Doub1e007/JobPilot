@@ -80,6 +80,7 @@ function tagPicker(id,placeholder,groups={}) {
     insert(input.value);
   };
   return {
+    add:insert,
     reset(value) {
       selected.clear();
       if (groupNames.length) showGroup(groupNames[0]);
@@ -134,6 +135,7 @@ export function setupPickers(getJobs) {
   const favor=tagPicker('favor','其他偏好，如西湖区',{福利:benefits});
   const blacklist=companyPicker(getJobs);
   return {
+    suggest:word=>targets.add(word),
     open(values) {
       setMinimum(values.minimum);
       setIdeal(values.ideal);

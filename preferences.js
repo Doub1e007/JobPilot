@@ -1,5 +1,7 @@
 import { catalog, matchingCities, popular } from './cities.js';
 import { setupPickers } from './fields.js';
+import {profileOf} from './engine.js';
+import {suggestedRoles} from './evidence.js';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('locationDialog');
@@ -39,8 +41,49 @@ function browse() {
   panel.scrollTop = 0;
 }
 
-export function initPreferences(update,getJobs) {
+export function initPreferences(update,getJobs,getResume) {
   const pickers=setupPickers(getJobs);
+  const subscriptions=byId('subscriptions');
+  function addRule(rule) {
+    const group=document.createElement('section');
+    group.className='careerBox';
+    group.innerHTML=`<div class="pair"><label>订阅名称<input name="name" maxlength="40" required></label><label>限定公司（选填）<input name="employer" maxlength="80"></label></div>
+      <div class="pair"><label>城市（逗号分隔）<input name="cities" placeholder="不限"></label><label>最低月薪（K）<input type="number" name="minimum" step="0.1" min="0"></label></div>
+      <label>关键词（逗号分隔）<input name="targets" maxlength="240" placeholder="不限"></label><button>移除本组</button>`;
+    for (const field of group.querySelectorAll('input')) {
+      field.value=field.name==='cities'?rule.cities.join('、'):rule[field.name]??'';
+      field.oninput=()=>field.setCustomValidity('');
+    }
+    group.querySelector('button').onclick=()=>{group.remove();byId('addSubscription').disabled=false;};
+    subscriptions.append(group);
+    byId('addSubscription').disabled=subscriptions.children.length>=6;
+    return group;
+  }
+  byId('addSubscription').onclick=()=>{
+    const values=pickers.read();
+    if (!values) return;
+    const group=addRule({...values,cities:[...draft]});
+    group.querySelector('input').focus();
+  };
+  function readRules() {
+    const rules=[];
+    for (const group of subscriptions.children) {
+      const rule={};
+      for (const input of group.querySelectorAll('input')) {
+        const value=input.value.trim();
+        input.setCustomValidity('');
+        if (input.name==='cities') {
+          rule.cities=[...new Set(value.split(/[,，、;；\s]+/).filter(Boolean).map(city=>city.replace(/市$/,'')))];
+          const invalid=rule.cities.find(name=>!catalog.some(city=>city.name===name));
+          if (invalid) input.setCustomValidity(`未识别城市：${invalid}。不限城市请留空。`);
+        } else rule[input.name]=value;
+        if (input.name==='name' && (!value || rules.some(item=>item.name===value))) input.setCustomValidity('请填写不重复的订阅名称');
+        if (!input.validity.valid) {selectSection('prefRoles');input.reportValidity();return;}
+      }
+      rules.push(rule);
+    }
+    return rules;
+  }
   byId('exclude').innerHTML = ['外包','驻场','派遣','大小周','出差'].map(value => `<label class="tick"><input type="checkbox" value="${value}">${value}</label>`).join('');
   const options = document.createElement('datalist');
   options.id = 'jobCities';
@@ -87,6 +130,16 @@ export function initPreferences(update,getJobs) {
     byId('graduation').value=preferences.graduation||'';
     byId('remote').checked = preferences.remote;
     pickers.open(preferences);
+    subscriptions.replaceChildren();
+    byId('addSubscription').disabled=false;
+    for (const rule of preferences.subscriptions||[]) addRule(rule);
+    const resume=getResume();
+    byId('roleSuggestions').replaceChildren(...suggestedRoles(profileOf(resume.text,resume)).map(word=>{
+      const choice=document.createElement('button');
+      choice.textContent=`+ ${word}`;
+      choice.onclick=()=>pickers.suggest(word);
+      return choice;
+    }));
     byId('strictRole').checked = !!preferences.strictRole;
     for (const input of byId('exclude').querySelectorAll('input')) input.checked = preferences.exclude?.includes(input.value) || false;
     field.value = '';
@@ -104,7 +157,9 @@ export function initPreferences(update,getJobs) {
     }
     const values=pickers.read();
     if (!values) return;
-    preferences = {cities:[...draft], remote:byId('remote').checked, strictRole:byId('strictRole').checked,
+    const rules=readRules();
+    if (!rules) return;
+    preferences = {subscriptions:rules,cities:[...draft], remote:byId('remote').checked, strictRole:byId('strictRole').checked,
       identity:byId('identity').value,graduation:byId('graduation').value,
       exclude:[...byId('exclude').querySelectorAll(':checked')].map(input => input.value)};
     Object.assign(preferences,values);

@@ -34,13 +34,15 @@
     <div class="tools findBar">
       <label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="岗位、公司、城市" aria-label="搜索岗位、公司、城市或技能"></label>
       <button id="toggleFilters" aria-expanded="false" aria-controls="extraFilters"><i data-icon="sliders"></i><span>筛选</span></button>
-      <select id="order" aria-label="排序"><option>推荐排序</option><option>最新添加</option><option>最近浏览</option></select>
+      <select id="order" aria-label="排序"><option>推荐排序</option><option>最新添加</option><option>最近浏览</option><option>最新发布</option><option>最近在列表中发现</option></select>
     </div>
     <div class="careerTools" id="extraFilters" hidden>
       <select id="recruit" aria-label="招聘类型"><option value="">全部岗位</option><option>社会招聘</option><option>校园招聘</option><option>待确认</option></select>
       <select id="campus" aria-label="校招类别" hidden><option value="">全部校招</option><option value="graduate">应届生</option><option value="intern">实习生</option></select>
       <select id="cohort" aria-label="毕业年份" hidden><option value="">全部毕业年份</option></select>
       <select id="source" aria-label="来源"><option value="">全部来源</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option><option>其他</option></select>
+      <select id="subscription" aria-label="岗位订阅"><option value="">全部订阅</option></select>
+      <select id="freshness" aria-label="岗位时效"><option value="">全部时效</option><option>近 7 天发布</option><option>发布超 30 天</option><option>近期未核对</option><option>疑似失效</option><option>内容待刷新</option><option>发布时间未知</option><option>列表仍可见</option></select>
       <select id="group" aria-label="推荐结论"><option value="">全部结论</option><option>优先考虑</option><option>可以尝试</option><option>待核实</option><option>不建议投</option></select>
       <label><input type="checkbox" id="compact"> 紧凑模式</label>
       <button id="reset">重置</button>
@@ -58,10 +60,13 @@
   <div class="pair">
     <label>更新频率<select id="collectHours"><option value="1">每小时</option><option value="6">每 6 小时</option><option value="12">每 12 小时</option><option value="24">每天</option></select></label>
     <label>每轮精选上限<select id="collectLimit"><option value="10">10 个</option><option value="30">30 个</option><option value="50">50 个</option></select></label>
+    <label>每轮尝试补全原文<select id="detailBudget"><option value="0">仅手动</option><option value="4">4 个</option><option value="8">8 个</option><option value="16">16 个</option></select></label>
   </div>
-  <p>开启后立即执行，个人工作台打开期间定时更新，错过的更新下次打开时补跑。来源缓存 15 分钟，岗位是否在招以官网为准。</p>
+  <label class="tick"><input type="checkbox" id="backgroundFeeds">关闭页面后继续读取公开列表（仅自动收集）</label>
+  <p>默认仅页面打开时执行。勾选后本地服务运行期间最多连续 7 天暂存各来源最近一次成功的列表，下次打开再匹配。停止本地服务将清空暂存并终止后台任务。来源缓存 15 分钟，在招状态以官网为准。</p>
+  <output id="backgroundState" role="status"></output>
   <output id="collectStatus" role="status"></output>
-  <details id="skipped" hidden><summary id="skipCount"></summary><small>仅保留当前页面最近一轮结果，不含已屏蔽企业。找回后可在收藏中查看。</small><input id="skipQuery" type="search" placeholder="搜索岗位、公司或过滤原因"><div id="skipRows"></div></details>
+  <details id="skipped" hidden><summary id="skipCount"></summary><small>本页可查看本轮过滤项，本机额外保留近 7 天最多 80 条摘录。不含已屏蔽企业，找回后可在收藏中查看。</small><input id="skipQuery" type="search" placeholder="搜索岗位、公司或过滤原因"><div id="skipRows"></div></details>
   <footer><button id="collectPause">暂停</button><button id="collectOnce">立即收集一次</button><button class="primary" id="collectEnable">开启自动收集</button></footer>
 </dialog>
 <dialog id="resume" aria-labelledby="resumeHeading">
@@ -145,9 +150,13 @@
   <section id="prefRoles" hidden>
   <div class="pair"><label>求职身份<select id="identity"><option value="">未指定</option><option>社招</option><option>应届</option><option>实习</option></select></label><label>毕业年份（选填）<input id="graduation" type="number" min="1950" max="2100" placeholder="例如 2027"></label></div>
   <h3>目标岗位关键词</h3>
-  <small>可多选，职位名称含任一关键词即匹配。</small>
+  <small>默认查找标题或职位正文中的任一关键词。点选简历建议可加入目标岗位。</small>
+  <div id="roleSuggestions" class="careerTools"></div>
   <div id="targets" class="tagPicker"></div>
   <label class="tick"><input type="checkbox" id="strictRole">仅考虑标题含上述关键词的岗位</label>
+  <h3>分组订阅 <small>可选，最多 6 组</small></h3>
+  <small>添加后按各组独立的城市、底薪、关键词和公司筛选，满足任一组即可。删除全部组恢复上方通用条件。身份、远程、严格标题及排除项始终共用。</small>
+  <div id="subscriptions"></div><button id="addSubscription">从当前条件新增订阅</button>
   </section>
   <section id="prefWelfare" hidden>
   <h3>不接受的条件</h3><div class="actions" id="exclude"></div>
@@ -185,6 +194,8 @@
   <h2 id="editorTitle">添加岗位</h2><p>粘贴整段招聘信息，识别后请核对字段。也可从扩展导入选中的职位文字。</p>
   <label>职位描述 *<textarea name="jd" rows="5" required placeholder="公司：示例科技&#10;职位：Java 后端开发&#10;城市：杭州&#10;薪资：18–25K&#10;要求：熟悉 Java、Redis…"></textarea></label>
   <button type="button" id="recognize">从正文识别字段</button>
+  <button type="button" id="bulkPreview">批量预览</button>
+  <small id="bulkHelp">批量粘贴已获授权的岗位正文，每条用独占一行的 --- 分隔。需含公司、职位名称，可选城市、薪资、原文链接。最多 50 条。</small>
   <div class="pair"><label>公司 *<input name="company" required></label><label>职位名称 *<input name="title" required></label><label>工作城市<input name="city"></label><label>月薪<input name="pay" placeholder="如 18–25K"></label><label>来源<select name="source"><option>其他</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option></select></label><label>发布日期<input name="published" type="date"></label></div>
   <label>原始链接（建议填写，用于回访和投递）<input name="url" type="url" pattern="https?://.+"></label>
   <label>招聘类型<select name="recruitType"><option value="">自动识别</option><option>社会招聘</option><option>校园招聘</option><option>待确认</option></select></label>
