@@ -140,6 +140,18 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
   }
   byId('skipQuery').oninput=showSkipped;
   list.innerHTML=sources.map(source=>`<label><input type="checkbox" value="${source.id}"><b>${source.company}</b><small>${source.area}</small><span></span></label>`).join('');
+  const additions=new Set(sources.filter(source=>source.added).map(source=>source.id));
+  const newBoxes=[...list.querySelectorAll('input')].filter(box=>additions.has(box.value));
+  function showNewSources() {
+    const count=newBoxes.filter(box=>!box.checked).length;
+    byId('selectNewFeeds').hidden=!count;
+    byId('selectNewFeeds').textContent=`勾选新增来源（${count}）`;
+  }
+  list.onchange=showNewSources;
+  byId('selectNewFeeds').onclick=()=>{
+    for (const box of newBoxes) box.checked=true;
+    showNewSources();
+  };
   function paint() {
     const settings=config(),report=last();
     const enabled=settings.enabled;
@@ -153,6 +165,9 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
       bar.querySelector('[data-config]').textContent=enabled?'管理来源':'选择来源';
     }
     byId('collectStatus').textContent=text+(!running && report?.attempted?` · 补全 ${report.completed}/${report.attempted}`:'');
+    const coverage=report?.coverage;
+    byId('collectYield').hidden=!coverage || !report.added;
+    if (coverage) byId('collectYield').textContent=`上次去重新增 ${report.added} 个，其中完整正文 ${coverage.complete} 个，优先考虑或可以尝试 ${coverage.ready} 个，相关方向补充 ${coverage.expanded} 个。`;
     byId('collectPause').hidden=!enabled;
     byId('collectEnable').disabled=byId('collectOnce').disabled=!!running || saving;
     byId('collectPause').disabled=saving;
@@ -161,21 +176,22 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
     for (const row of list.children) {
       const item=report?.reports?.find(source=>source.id===row.querySelector('input').value);
       const status=row.querySelector('span');
-      status.textContent=item?(item.error||`匹配 ${item.matched}/${item.scanned} · 过滤 ${item.filtered??0} · 新增 ${item.added}${item.limited?' · 部分':''}`):'未检查';
-      status.title=item?.fetchedAt?`来源读取时间：${time(item.fetchedAt)}`:'';
+      status.textContent=item?(item.error||`匹配 ${item.matched}/${item.scanned}${item.complete!=null?` · 完整 ${item.complete}`:''} · 新增 ${item.added}${item.limited?' · 部分':''}`):'未检查';
+      status.title=item?.fetchedAt?`来源读取时间：${time(item.fetchedAt)} · 过滤 ${item.filtered??0}${item.ready!=null?` · 可考虑 ${item.ready} · 相关方向 ${item.expanded}`:''}`:'';
       status.classList.toggle('failed',!!item?.error);
     }
   }
   function open() {
     const settings=config(),prefs=getPreferences();
     for (const box of list.querySelectorAll('input')) box.checked=settings.ids.includes(box.value);
+    showNewSources();
     byId('collectHours').value=settings.hours;
     byId('collectLimit').value=settings.limit;
     byId('detailBudget').value=settings.budget??8;
     byId('backgroundFeeds').checked=!!settings.background;
     byId('backgroundState').textContent='';
     if (settings.background) background('status').catch(()=>byId('backgroundState').textContent='无法确认后台状态，请检查本地服务');
-    byId('collectScope').textContent=(prefs.subscriptions?.length?prefs.subscriptions.map(rule=>rule.name).join(' / '):`${prefs.cities.join('、')||'全国'} · ${prefs.targets||'技术岗位'}`)+` · ${prefs.strictRole?'仅匹配标题':'标题或职责匹配'}`;
+    byId('collectScope').textContent=(prefs.subscriptions?.length?prefs.subscriptions.map(rule=>rule.name).join(' / '):`${prefs.cities.join('、')||'全国'} · ${prefs.targets||'技术岗位'}`)+` · ${prefs.strictRole?'仅匹配标题':'标题、正文或相关方向'}`;
     paint();
     showSkipped();
     dialog.showModal();
@@ -197,8 +213,8 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
       const preview=merge();
       const stats=await completeCandidates(preview,controller.signal,settings.budget??8);
       if (controller.signal.aborted || !canRun() || JSON.stringify(config())!==JSON.stringify(settings)) return;
-      const {jobs,added,updated,reports,changed,rejected:skipped}=stats.attempted?merge():preview;
-      const result={at:Date.now(),added,updated,reports,failed,...stats};
+      const {jobs,added,updated,reports,coverage,changed,rejected:skipped}=stats.attempted?merge():preview;
+      const result={at:Date.now(),added,updated,reports,coverage,failed,...stats};
       if (failed===feeds.length) result.error='来源均未连接，原有岗位已保留';
       else if (!reports.some(item=>item.matched)) result.error='没有匹配项，请查看来源状态或调整求职偏好';
       const previousSkipped=recentSkipped();

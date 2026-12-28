@@ -56,7 +56,8 @@
   <div class="line"><h2 id="collectHeading">自动收集岗位</h2><button data-close aria-label="关闭收集设置"><i data-icon="close"></i></button></div>
   <p>收集公开技术岗。平台精选只提供部分摘要，遇到验证将停止读取该来源。本机筛选，不发送简历、偏好或 API Key，不会自动投递。</p>
   <div class="collectScope"><div><small>当前求职偏好</small><b id="collectScope"></b></div><button id="changeScope">调整偏好</button></div>
-  <h3>招聘来源 <small>可多选</small></h3><div id="feedChoices"></div>
+  <div class="line"><h3>招聘来源 <small>可多选</small></h3><button id="selectNewFeeds" type="button" hidden>勾选新增来源</button></div>
+  <small id="collectYield" hidden></small><div id="feedChoices"></div>
   <div class="pair">
     <label>更新频率<select id="collectHours"><option value="1">每小时</option><option value="6">每 6 小时</option><option value="12">每 12 小时</option><option value="24">每天</option></select></label>
     <label>每轮精选上限<select id="collectLimit"><option value="10">10 个</option><option value="30">30 个</option><option value="50">50 个</option></select></label>
@@ -150,7 +151,7 @@
   <section id="prefRoles" hidden>
   <div class="pair"><label>求职身份<select id="identity"><option value="">未指定</option><option>社招</option><option>应届</option><option>实习</option></select></label><label>毕业年份（选填）<input id="graduation" type="number" min="1950" max="2100" placeholder="例如 2027"></label></div>
   <h3>目标岗位关键词</h3>
-  <small>默认查找标题或职位正文中的任一关键词。点选简历建议可加入目标岗位。</small>
+  <small>默认匹配标题、正文或有技术依据的中英文相关方向。只想看原词可开启严格标题。点选简历建议可加入目标岗位。</small>
   <div id="roleSuggestions" class="careerTools"></div>
   <div id="targets" class="tagPicker"></div>
   <label class="tick"><input type="checkbox" id="strictRole">仅考虑标题含上述关键词的岗位</label>

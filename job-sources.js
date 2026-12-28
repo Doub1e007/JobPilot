@@ -9,5 +9,12 @@ export const sources = [
   {id:'bosch',company:'博世',area:'中国区工程与软件',board:'BoschGroup'},
   {id:'ubisoft',company:'育碧',area:'中国区游戏研发',board:'Ubisoft2'},
   {id:'wd',company:'西部数据',area:'中国区存储技术',board:'WesternDigital'},
-  {id:'renesas',company:'瑞萨电子',area:'中国区半导体',board:'RenesasElectronics'}
+  {id:'renesas',company:'瑞萨电子',area:'中国区半导体',board:'RenesasElectronics'},
+  {id:'amazon',company:'亚马逊',area:'中国区软件与云服务',added:true},
+  {id:'ogroup',company:'O Group',area:'平台与交易系统',added:true},
+  {id:'coupang',company:'Coupang',area:'电商技术',added:true},
+  {id:'flexport',company:'Flexport',area:'物流平台',added:true},
+  {id:'eclipsetrading',company:'Eclipse Trading',area:'交易系统',added:true},
+  {id:'grab',company:'Grab',area:'出行与支付',board:'Grab',added:true},
+  {id:'continental',company:'大陆集团',area:'汽车技术',board:'Continental',added:true}
 ];

@@ -287,7 +287,7 @@ function filterResults() {
   const selected=$('drawer').open && $('drawer').classList.contains('inlineDetail') && $('drawer').dataset.jobId;
   if (selected && !list.some(job=>job.id===selected)) $('drawer').close();
   $('results').innerHTML = list.map(job=>`<div class="resultCard card"><button class="resultLink" data-job="${esc(job.id)}">${logo(job)}
-    <span class="resultMain"><b>${esc(job.title)}</b><span>${esc(job.company)} · ${esc(job.city||'地点未知')}</span><small>${[job.hiring.type,job.source||'其他',job.subscription,job.summary?'仅摘要':'',job.status,job.feedId?`收集于 ${new Date(job.addedAt).toLocaleDateString('zh-CN')}`:'',job.published?`发布于 ${job.published}`:'',job.stage].filter(Boolean).map(esc).join(' · ')}</small></span>
+    <span class="resultMain"><b>${esc(job.title)}</b><span>${esc(job.company)} · ${esc(job.city||'地点未知')}</span><small>${[job.hiring.type,job.source||'其他',job.subscription,job.expanded?'相关方向':'',job.summary?'仅摘要':'',job.status,job.feedId?`收集于 ${new Date(job.addedAt).toLocaleDateString('zh-CN')}`:'',job.published?`发布于 ${job.published}`:'',job.stage].filter(Boolean).map(esc).join(' · ')}</small></span>
     <span class="resultSide"><strong>${esc(job.pay||'薪资未知')}</strong><span class="decision tone-${job.group}">${recommendations[job.group]}</span></span>
     <span class="reason">${esc(job.reason)}</span></button>
     ${original(job.url)?`<a class="original" href="${esc(original(job.url))}" target="_blank" rel="noreferrer">查看原始职位 ↗</a>`:''}
@@ -457,6 +457,18 @@ async function enrich(job,button) {
     button.disabled=false;
   }
 }
+function projectEvidence({criteria}) {
+  if (!criteria.length) return '';
+  const rows=criteria.slice(0,12).map(item=>{
+    const transfer=item.transfer.map(pair=>`${pair.from} → ${pair.to}`).join('、');
+    const lines=item.lines.slice(0,4).map(record=>`<p>${record.practical?esc(record.level):'项目上下文'} · ${esc(record.line)}</p>`).join('');
+    return `<section><p><b>${item.hard?'必需 · ':''}${esc(item.label)}</b> · ${esc(item.raw)}</p>${lines}
+      ${item.missing.length?`<p>该项目还缺：${esc(item.missing.join('、'))}</p>`:''}
+      ${transfer?`<p>可迁移：${esc(transfer)}，不算直接命中。</p>`:''}</section>`;
+  });
+  return `<details class="detailSection" id="projectEvidence"><summary>逐条对照岗位要求与项目原句 · ${rows.length}${criteria.length>rows.length?` / ${criteria.length}`:''}</summary>
+    <small>每条只取最相关的一个项目，优先显示硬性缺口。学习练习不算实际项目，证据仍需本人核实。</small>${rows.join('')}</details>`;
+}
 function openDetail(id) {
   const job = currentJobs().find(item=>item.id===id);
   if (!job) return;
@@ -481,7 +493,8 @@ function openDetail(id) {
     <section id="prepare" class="detailSection"></section>
     <section id="practice" class="detailSection"></section>
     <section class="detailSection"><h3>判断依据</h3><p>${esc(resume.name||'未导入简历')} · 核心技能提及 ${result.hits.length} / ${result.hits.length+result.missing.length}，不代表录用概率</p>
-    <p>实践原句涉及：${esc(evidenceMatch.practice.join('、')||'未找到明确技能实践')} ${evidenceMatch.learning.length?' · 学习练习：'+esc(evidenceMatch.learning.join('、')):''}</p>
+    <p>项目证据涉及：${esc(evidenceMatch.practice.join('、')||'未找到明确技能实践')} ${evidenceMatch.learning.length?' · 学习练习：'+esc(evidenceMatch.learning.join('、')):''}</p>
+    ${projectEvidence(evidenceMatch)}
     ${evidenceMatch.related.slice(0,3).map(item=>`<p>${esc(item.level)} · ${esc(item.line)}</p>`).join('')}
     <div class="careerTools" id="roleFeedback">同类岗位${[[1,'多推荐'],[-1,'少推荐']].map(([value,label])=>`<button data-vote="${value}" aria-pressed="${job.feedback===value}">${label}</button>`).join('')}<small id="feedbackResult" role="status">${result.feedbackWeight?'已调整同类排序，重复点击可撤销':'仅调整排序，不屏蔽岗位'}</small></div>
     ${evidence.filter(([,values])=>values.length).map(([label,values,tone])=>`<small>${label}</small><div class="tags ${tone}">${tags(values)}</div>`).join('')}</section>

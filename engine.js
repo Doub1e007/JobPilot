@@ -1,29 +1,13 @@
 import {eligibility} from './eligibility.js';
-import {experienceProfile,compareExperience,listingStatus} from './evidence.js';
-
-const terms = 'Java|JavaScript,JS|TypeScript,TS|Python|Go,Golang|Rust|C++|C#|PHP|Kotlin|Swift|Spring Boot,SpringBoot|Spring Cloud,SpringCloud|MyBatis|MySQL|PostgreSQL,Postgres|SQL|Redis|Kafka|RabbitMQ|Elasticsearch|Vue,Vue.js,Vue3|React,React.js|Node.js,Nodejs|HTML|CSS|Linux|Shell|Bash|Docker|Kubernetes,K8s|Jenkins|Git|GitLab|CI/CD,CICD|Nginx|Prometheus|Grafana|Terraform|Ansible|Selenium|Playwright|Cypress|Appium|Pytest|JUnit|JMeter|Postman|接口测试|性能测试|自动化测试|功能测试|测试用例|故障排查|微服务|高并发|Flink|Spark|Hadoop|PyTorch|TensorFlow|RAG|LLM,大模型|机器学习|数据分析'.split('|').map(group => group.split(','));
-
-const negated = /(?:不会|不懂|不熟悉|不了解|不具备|未掌握|没(?:有)?|缺乏|从未|尚未|未曾|未|无|无需|不要求|无须|暂不|not familiar with|no experience (?:with|in))(?:接触|使用|学过|学习|实践|用|掌握|熟悉|了解)?过?\s*$/i;
-
-const skillPatterns=terms.map(aliases=>aliases.map(alias=>new RegExp(`(?<![a-z0-9])${alias.replace(/[.+]/g,'\\$&')}(?![a-z0-9])`,'ig')));
-
-export function skills(text) {
-  return terms.filter((aliases,index)=>skillPatterns[index].some(pattern=>{
-    for (const match of text.matchAll(pattern)) {
-      const before = text.slice(Math.max(0,match.index - 18),match.index);
-      const after = text.slice(match.index + match[0].length);
-      if (/^go$/i.test(match[0]) && (/\b(?:to|will|can|must|let['’]s)\s+$/i.test(before) || /^(?:[- ](?:to|live|getter|ahead|beyond|through|out|into|on|further)\b)/i.test(after))) continue;
-      if (negated.test(before.replace(/(?:[a-z+#.]+\s*[、和或]\s*)+$/i,'')) || /^\s*(?:不会|不熟悉|不了解|未掌握|暂无经验|没有经验|经验不限|不做要求)/.test(after)) continue;
-      return true;
-    }
-    return false;
-  })).map(aliases=>aliases[0]);
-}
+import {experienceProfile,projectsOf,compareExperience,listingStatus} from './evidence.js';
+import {skills,requirements,relatedDirection} from './job-language.js';
+export {skills};
 
 export const degrees = ['高中','中专','大专','本科','硕士','博士'];
 export const recommendations = ['优先考虑','可以尝试','待核实','不建议投'];
 const numbers = {'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
 const yearsPattern = /(?<![\d.])(\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*(?:[-~–—至到]\s*\d+)?\s*[+＋]?\s*年/;
+const englishYears=/(?<![\d.])(\d{1,2})(?:\s*(?:[-–—~]|to)\s*\d{1,2})?\+?\s*(?:years?|yrs?)['’]?\s+(?:of\s+)?(?:[\w+#.-]+\s+){0,8}experience\b/i;
 
 function years(text) {
   const match = text.match(yearsPattern);
@@ -31,7 +15,11 @@ function years(text) {
 }
 
 function degree(text) {
-  return text.match(/大专|专科|本科|硕士|博士|高中|中专/)?.[0].replace('专科','大专') || '';
+  const chinese=text.match(/大专|专科|本科|硕士|博士|高中|中专/)?.[0].replace('专科','大专');
+  if (chinese) return chinese;
+  if (/\bbachelor(?:['’]s|s)?(?: degree| of| in| or|,)/i.test(text)) return '本科';
+  if (/\bmaster(?:['’]s|s)?(?: degree| of| in| or|,)/i.test(text)) return '硕士';
+  return /\bph\.?d\b|doctoral degree/i.test(text)?'博士':'';
 }
 
 export function profileOf(text, confirmed = {}) {
@@ -40,7 +28,10 @@ export function profileOf(text, confirmed = {}) {
   const ageMatch=normalized.match(/(?:年龄|年齡|\bage\b)[ \t]*[:|]?\s*(\d[ \t]?\d)(?!\d|\s*年)/i) || header.match(/(?<![\d.])(\d\d)\s*(?:周岁|岁)(?!以下|以上)/);
   const age=Number(confirmed.age || ageMatch?.[1].replace(/\s/g,''));
   const experience=normalized.match(/(?:工作年限|工作经验|工龄)\s*[:|]?\s*(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年/) || normalized.match(/(?<![\d.])(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年(?:以上)?\s*(?:工作|开发|研发|运维|测试)?经验/);
-  return {skills:skills(text),records:experienceProfile(text,skills),age:age>=14 && age<=99?age:null,years:confirmed.years !== '' && confirmed.years != null ? Number(confirmed.years) : years(experience?.[0] || ''),degree:confirmed.degree || degree(normalized)};
+  const records=experienceProfile(text);
+  const english=normalized.match(englishYears);
+  const inferredYears=years(experience?.[0] || '') ?? (english?Number(english[1]):null);
+  return {skills:skills(text),records,projects:projectsOf(records),age:age>=14 && age<=99?age:null,years:confirmed.years !== '' && confirmed.years != null ? Number(confirmed.years) : inferredYears,degree:confirmed.degree || degree(normalized)};
 }
 
 export function payRange(value) {
@@ -77,7 +68,7 @@ const brands = [
   ['字节跳动','bytedance','北京字节跳动科技有限公司'],
   ['阿里巴巴','alibaba','阿里巴巴（中国）有限公司'],
   ['美团','meituan','北京三快科技有限公司'],['京东','jd.com','北京京东世纪贸易有限公司'],
-  ['文远知行','weride'],['拳头游戏','riot games']
+  ['文远知行','weride'],['拳头游戏','riot games'],['亚马逊','amazon'],['大陆集团','continental'],['博世','bosch'],['育碧','ubisoft']
 ].map(group=>group.map(companyKey));
 
 export function blockedCompany(company, blacklist='') {
@@ -91,11 +82,13 @@ export function blockedCompany(company, blacklist='') {
 }
 
 export function matchesTarget(text,target) {
-  const word=companyKey(target);
-  const literal=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const word=target.normalize('NFKC').trim().toLowerCase();
+  if (!word) return false;
+  const literal=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s*');
   const normalized=text.normalize('NFKC').toLowerCase();
   const pattern=new RegExp(`${/^[a-z]/.test(word)?'(?<![a-z])':''}${literal}${/[a-z]$/.test(word)?'(?![a-z])':''}`);
-  return pattern.test(normalized) || pattern.test(companyKey(text));
+  if (!pattern.test(normalized) && !pattern.test(companyKey(text))) return false;
+  return !/^(?:java|go|golang|python|javascript|rust|php|c\+\+|c#)$/.test(word) || skills(text).includes(skills(word)[0]);
 }
 
 const splitWords=value=>(value||'').split(/[,，、;；\n]/).map(part=>part.trim()).filter(Boolean);
@@ -110,65 +103,58 @@ export function feedbackFor(jobs) {
   return votes;
 }
 
-function scopeFor(job,prefs) {
+function scopeFor(job,prefs,terms) {
   const places=(job.city||'').split(/[、,，\/／;；]/).map(place=>place.trim().replace(/[·\s—–－\-（(].*$/,'').replace(/市.*$/,'')).filter(Boolean);
   const salary=payRange(job.pay);
   const rules=prefs.subscriptions?.length?prefs.subscriptions:[prefs];
   const scopes=rules.map(rule=>{
     const targets=splitWords(rule.targets);
     const direct=targets.some(word=>matchesTarget(job.title,word));
-    const found=!targets.length || direct || (!prefs.strictRole && targets.some(word=>matchesTarget(job.jd,word)));
-    const company=!rule.employer || companyKey(job.company).includes(companyKey(rule.employer));
+    const literal=!targets.length || direct || (!prefs.strictRole && targets.some(word=>matchesTarget(job.jd,word)));
+    const direction=literal || prefs.strictRole?{}:relatedDirection(targets,job.title,terms);
+    const found=literal || !!direction.expanded;
+    const company=!rule.employer || companyKey(job.company).includes(companyKey(rule.employer)) || brands.some(group=>group.includes(companyKey(job.company)) && group.includes(companyKey(rule.employer)));
     const city=!places.length || places.some(place=>/^(?:(?:全国|全职|纯|全)?远程(?:办公|工作)?|remote)$/i.test(place)?prefs.remote:!rule.cities.length || rule.cities.includes(place) || place==='全国');
     const salaryFits=!+rule.minimum || !salary || salary[1]>=+rule.minimum;
     const plausible=company && (city || !!job.summary && job.jd.includes('与列表地点')) && salaryFits;
     const certain=(!+rule.minimum || salary && salary[0]>=+rule.minimum) && (places.length || !rule.cities.length);
     const score=Number(plausible)*16+Number(found)*8+Number(company)*4+Number(!!certain)*2+Number(direct);
-    return {score,rule,direct,found,company,city,places,salary,plausible};
+    return {score,rule,direct,found,company,city,places,salary,plausible,...direction};
   }).sort((left,right)=>right.score-left.score);
   return {...scopes[0],names:scopes.filter(item=>item.found && item.plausible && item.rule.name).map(item=>item.rule.name)};
 }
 
 export function assess(job, profile, prefs) {
-  const scope=scopeFor(job,prefs);
-  const {rule,places,salary}=scope;
-  const required = [], optional = [];
-  let bonusSection = false;
-  for (const part of job.jd.split(/[，,。；;\n]|(?=加分项[:：])/)) {
-    if (/^\s*(加分项|优先条件|优先考虑|任职加分项|nice to have)(?:\s*[:：]|\s*$)/i.test(part)) bonusSection = true;
-    if (/^\s*(任职要求|岗位职责|职位要求|必备|基本要求)/.test(part)) bonusSection = false;
-    const bonus = bonusSection || /优先|加分|非必需|非必须|更佳|preferred|nice to have/i.test(part);
-    (bonus ? optional : required).push(part);
-  }
-  const core = required.join('，');
-  const alternatives=[];
-  const simplified=core.replace(/(?:[a-z][\w.+#-]*(?:\s+boot)?\s*(?:或者|或|\bor\b)\s*)+[a-z][\w.+#-]*(?:\s+boot)?/gi,phrase=>{
-    const choices=skills(phrase);
-    if (choices.length<2) return phrase;
-    alternatives.push(choices.join(' 或 '));
-    return choices.find(term=>profile.skills.includes(term))||choices[0];
-  });
+  const {clauses,choices,optional}=requirements(job.jd,profile.skills);
+  const required=clauses.map(clause=>clause.text);
+  const core=required.join('，');
   const titleSkills=skills(job.title);
-  const critical=new Set([...titleSkills,...skills(simplified.split('，').filter(part=>/必须|精通|必备|硬性|must have|required/i.test(part)).join('，'))]);
-  const terms = skills(`${job.title}\n${simplified}`);
+  const critical=new Set([...titleSkills,...clauses.filter(clause=>clause.hard).flatMap(clause=>clause.terms)]);
+  const terms=[...new Set([...titleSkills,...clauses.flatMap(clause=>clause.terms)])];
+  const scope=scopeFor(job,prefs,[...terms,...choices.flat()]);
+  const {rule,places,salary}=scope;
   const hits = terms.filter(term => profile.skills.includes(term));
   const missing = terms.filter(term => !profile.skills.includes(term));
-  const bonus = skills(optional.join('，')).filter(term => !terms.includes(term));
+  const bonus=optional.filter(term=>!terms.includes(term));
   const conflicts = [], unknown = [], benefits = [];
   eligibility(job,prefs,conflicts,unknown);
-  const experienceMatch=compareExperience(job,profile,hits,skills);
+  const experienceMatch=compareExperience(clauses,profile,hits);
   const status=listingStatus(job);
   if (job.summary) unknown.push('只有摘要，需补全任职要求');
   if (status==='近期未核对') unknown.push('超过 7 天未核对来源，请确认仍在招聘');
   for (const gap of experienceMatch.gaps) unknown.push(`缺少对应项目证据：${gap}`);
   if (experienceMatch.learning.length && !experienceMatch.practice.length) unknown.push('主要是学习或练习记录，需确认实际经验');
+  else if (hits.length && !experienceMatch.practice.length) unknown.push('技能仅有提及，未找到对应项目实践');
+  else if (experienceMatch.learning.some(term=>critical.has(term))) unknown.push(`核心技能只有学习记录：${experienceMatch.learning.filter(term=>critical.has(term)).join('、')}`);
   const keyGaps=missing.filter(term=>critical.has(term));
   if (keyGaps.length) unknown.push(`缺少核心技能证据：${keyGaps.join('、')}`);
   if (job.missingRuns>=2) unknown.push('连续两次未出现在完整岗位列表，请核实是否在招');
   if (job.detailStale) unknown.push('岗位列表有变化，建议刷新任职要求');
   if (job.summary && job.jd.includes('与列表地点')) unknown.push('标题与列表地点不一致，请核实工作城市');
-  for (const choice of alternatives) {
-    if (!skills(choice).some(term=>profile.skills.includes(term))) unknown.push(`至少一项待核实：${choice}`);
+  if (job.cityNote) unknown.push(job.cityNote);
+  for (const options of choices) {
+    const choice=options.join(' 或 ');
+    if (!options.some(term=>profile.skills.includes(term))) unknown.push(`至少一项待核实：${choice}`);
     else benefits.push(`满足备选项：${choice}`);
   }
   if (!scope.company) conflicts.push('公司不符订阅条件');
@@ -182,13 +168,13 @@ export function assess(job, profile, prefs) {
     else if (salary[0] < +rule.minimum) unknown.push(`需确认能否达到 ${rule.minimum}K`);
   }
   if (+prefs.ideal && salary?.[0] >= +prefs.ideal) benefits.push('达到理想薪资');
-  const minDegree = degree(core.replace(/学历不限|不限学历/g,'')) || (/bachelor['’]?s? degree/i.test(core)?'本科':'');
+  const minDegree=degree(core.replace(/学历不限|不限学历/g,''));
   if (minDegree) {
     if (!profile.degree) unknown.push(`学历要求：${minDegree}`);
     else if (degrees.indexOf(profile.degree) < degrees.indexOf(minDegree)) (/学历.{0,10}放宽|同等经验|equivalent experience/i.test(core)?unknown:conflicts).push(`要求${minDegree}，简历为${profile.degree}`);
   }
   const experience = required.find(part => yearsPattern.test(part) && !/薪|公司成立|管理经验|年假|年终|以下|以内|年制/.test(part) && /经验|年及?以上|开发|工作|年限|年[+＋]|[-~–—至到]\s*\d+年/.test(part));
-  const english=core.match(/\b(\d{1,2})(?:\s*[-–~]\s*\d{1,2})?\+?\s*years?['’]?\s+(?:of\s+)?(?:relevant |work |professional |software |development |engineering |industry )*experience/i);
+  const english=core.match(englishYears);
   const minYears = years(experience || '') ?? (english?Number(english[1]):null);
   if (minYears !== null) {
     if (profile.years === null) unknown.push(`需确认 ${minYears} 年经验`);
@@ -202,6 +188,7 @@ export function assess(job, profile, prefs) {
   const blocked=blockedCompany(job.company,prefs.blacklist);
   if (blocked) conflicts.unshift('公司在排除名单中');
   if (scope.direct) benefits.push('符合目标岗位');
+  if (scope.expanded) benefits.push(`相关方向：${scope.expanded}`);
   if (!scope.found) (prefs.strictRole?conflicts:unknown).push(prefs.strictRole?'职位名称与目标岗位不符':'未命中当前目标关键词');
   for (const preference of splitWords(prefs.favor)) if (info.includes(preference)) benefits.push(preference);
   if (!terms.length) unknown.push('岗位技能信息不足');
@@ -216,10 +203,10 @@ export function assess(job, profile, prefs) {
   const reason = conflicts[0] || unknown[0] || (!profile.skills.length ? '请先补充简历' : !hits.length ? '尚未找到相关技能证据' : missing.length ? `待核实 ${missing.slice(0,3).join('、')}` : `${hits.slice(0,3).join('、')} 等技能均有提及`);
   const feedbackWeight=Math.max(-2,Math.min(2,profile.votes?.get(roleKey(job.title))||0))*.08;
   const rank=ratio + .12 * benefits.length + .03 * bonusHits.length - (job.summary ? .18 : 0) + feedbackWeight +
-    .15*experienceMatch.practice.length/Math.max(1,terms.length)+.08*Math.min(3,experienceMatch.relevantTopics.length)-.12*Math.min(3,experienceMatch.gaps.length);
+    .15*experienceMatch.practice.length/Math.max(1,terms.length)+.35*experienceMatch.alignment+.08*Math.min(3,experienceMatch.relevantTopics.length)-.12*Math.min(3,experienceMatch.gaps.length);
   const detailsMissing=[job.summary && '完整要求',!salary && '月薪',!places.length && '工作地点',!job.published && '发布时间'].filter(Boolean);
   return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank,
-    experienceMatch,status,detailsMissing,feedbackWeight,direct:scope.direct,targetMatch:scope.found,subscriptions:scope.names,subscription:scope.names[0]||''};
+    experienceMatch,status,detailsMissing,feedbackWeight,direct:scope.direct,expanded:scope.expanded,potential:scope.potential,targetMatch:scope.found,subscriptions:scope.names,subscription:scope.names[0]||''};
 }
 
 async function recognize(worker,canvas,signal,report) {

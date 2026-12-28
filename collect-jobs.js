@@ -1,12 +1,15 @@
 import {companyKey,profileOf,assess,feedbackFor,parsePosting,recommendations} from './engine.js';
 import {original} from './career.js';
 
-const fingerprint=job=>[job.company,job.title,job.city,job.jd].map(companyKey).join('|');
-export const sourceSnapshot=job=>JSON.stringify([job.company,job.title,job.pay,job.city,job.published,job.url,job.sourceUpdated,job.listingText??job.jd]);
+const fingerprint=job=>job.summary && job.feedId?`summary:${job.feedId}`:[job.company,job.title,(job.city||'').split(/[、,，/]/).sort().join('、'),job.jd].map(companyKey).join('|');
+export const sourceSnapshot=job=>JSON.stringify([job.company,job.title,job.pay,job.city,job.published,job.url,job.sourceUpdated,job.listingText??job.jd,...(job.cityNote?[job.cityNote]:[])]);
 
 export function jobLink(value) {
   const link=URL.parse(value);
   if (!link) return '';
+  const amazonId=link.hostname==='www.amazon.jobs'?link.pathname.match(/^\/[\w-]+\/jobs\/((?:SF)?\d+)(?:\/|$)/):
+    link.hostname==='atoz.amazon' && link.pathname.match(/^\/[\w-]+\/jobs\/job\/((?:SF)?\d+)(?:\/|$)/);
+  if (amazonId) return `https://www.amazon.jobs/en/jobs/${amazonId[1]}`;
   if (/(^|\.)(zhipin|liepin)\.com$/.test(link.hostname) && /^\/(job_detail|job|a)\/[\w~-]+\.s?html$/.test(link.pathname)) {
     link.search='';
     link.hash='';
@@ -50,10 +53,10 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
   const updates=new Map();
   const rejected=[];
   const candidates=[];
-  const queues=[];
+  const pool=[];
   const reports=[];
   for (const feed of feeds) {
-    const report={id:feed.id,error:feed.error,scanned:feed.jobs?.length||0,matched:0,added:0,updated:0,filtered:0,limited:feed.limited,fetchedAt:feed.fetchedAt};
+    const report={id:feed.id,error:feed.error,scanned:feed.jobs?.length||0,matched:0,complete:0,ready:0,expanded:0,added:0,updated:0,filtered:0,limited:feed.limited,fetchedAt:feed.fetchedAt};
     reports.push(report);
     const queue=[];
     const seenAt=feed.fetchedAt||now;
@@ -85,7 +88,7 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
       const result=assess(candidate,profile,prefs);
       const skip=!result.targetMatch;
       if (job.summary && !job.detailAt && !candidate.userEdited && (!prior || candidate.summary || candidate.detailStale) && !result.blocked && (!result.conflicts.length || candidate.detailStale)) {
-        candidates.push({job,priority:prior?2:skip?0:1,rank:result.rank+(result.direct ? .3 : 0)});
+        candidates.push({job,priority:prior?2:skip?0:1,rank:result.rank+(result.direct ? .3 : result.potential ? .25 : 0)});
       }
       if (result.conflicts.length || skip) {
         report.filtered++;
@@ -93,24 +96,31 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
         continue;
       }
       report.matched++;
+      if (!candidate.summary && !candidate.detailStale) report.complete++;
+      if (result.group<2) report.ready++;
+      if (result.expanded) report.expanded++;
       if (prior || links.has(jobLink(job.url)) || content.has(fingerprint(job))) continue;
-      const score=(result.direct ? .25 : 0)-result.group*2+result.rank+Math.min(result.hits.length,5)*0.1;
-      queue.push({job:{...job,lastSeen:seenAt,checkedAt:seenAt},score,report});
+      const score=(result.direct ? .25 : 0)+result.rank+Math.min(result.hits.length,5)*0.1;
+      queue.push({job:{...job,lastSeen:seenAt,checkedAt:seenAt},group:result.group,expanded:!!result.expanded,score,report});
     }
-    queues.push(queue.sort((left,right)=>right.score-left.score));
+    queue.sort((left,right)=>left.group-right.group || right.score-left.score);
+    queue.forEach((item,index)=>pool.push({...item,score:item.score+.12/(index+1)}));
   }
   const additions=[];
-  for (let index=0;index<Math.max(0,...queues.map(queue=>queue.length)) && additions.length<limit;index++) {
-    for (const queue of queues) {
-      if (!queue[index] || additions.length>=limit) continue;
-      const {job,report}=queue[index];
-      const link=jobLink(job.url),key=fingerprint(job);
-      if (links.has(link) || content.has(key)) continue;
-      links.add(link);
-      content.add(key);
-      additions.push({...job,id:crypto.randomUUID(),addedAt:now,stage:''});
-      report.added++;
-    }
+  const coverage={complete:0,ready:0,expanded:0};
+  pool.sort((left,right)=>left.group-right.group || right.score-left.score);
+  for (const {job,report,group,expanded} of pool) {
+    if (additions.length>=limit) break;
+    const link=jobLink(job.url),key=fingerprint(job);
+    if (indexed.has(job.feedId) || link && links.has(link) || content.has(key)) continue;
+    indexed.set(job.feedId,job);
+    if (link) links.add(link);
+    content.add(key);
+    additions.push({...job,id:crypto.randomUUID(),addedAt:now,stage:''});
+    if (!job.summary) coverage.complete++;
+    if (group<2) coverage.ready++;
+    if (expanded) coverage.expanded++;
+    report.added++;
   }
-  return {reports,rejected,candidates,changed:!!(additions.length||updates.size),added:additions.length,updated:reports.reduce((sum,row)=>sum+row.updated,0),jobs:[...additions,...existing.map(job=>updates.get(job.id)||job)]};
+  return {reports,coverage,rejected,candidates,changed:!!(additions.length||updates.size),added:additions.length,updated:reports.reduce((sum,row)=>sum+row.updated,0),jobs:[...additions,...existing.map(job=>updates.get(job.id)||job)]};
 }
