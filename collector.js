@@ -288,5 +288,5 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
   });
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) sync();});
   setInterval(()=>sync(),60000);
-  return {paint,sync,stop,bar:()=>`<div class="collectBar">${icon('send')}<div><b></b><small role="status"></small></div><button data-sync>立即更新</button><button data-config></button></div>`};
+  return {open,paint,sync,stop,bar:()=>`<div class="collectBar">${icon('send')}<div><b></b><small role="status"></small></div><button data-sync>立即更新</button><button data-config></button></div>`};
 }

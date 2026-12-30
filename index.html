@@ -6,28 +6,26 @@
   <title>JobPilot · 求职工作台</title>
   <link rel="icon" href="/mark.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/shell.css">
   <link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
-<aside id="rail">
-  <strong class="brand"><img src="/mark.svg" alt="" width="36" height="36">JobPilot</strong>
-  <div class="navGroup"><small>工作空间</small><nav id="navigation" aria-label="主导航"></nav></div>
+<header id="rail">
+  <div class="identity"><button class="brand" data-action="home" aria-label="JobPilot 工作台">JobPilot<i aria-hidden="true"></i></button><span id="mode"></span></div>
+  <nav id="navigation" aria-label="主导航"></nav>
   <div class="railSettings">
-    <small>设置</small>
-    <button id="preferences"><i data-icon="sliders"></i>求职偏好</button>
-    <button id="apiSetup" aria-label="API 设置"><i data-icon="settings"></i><span>API 设置</span></button>
-  </div>
-  <div class="railEnd">
+    <button id="preferences" aria-label="求职偏好" title="求职偏好"><i data-icon="sliders"></i><span>求职偏好</span></button>
+    <button id="apiSetup" aria-label="API 设置" title="API 设置"><i data-icon="settings"></i></button>
     <button id="switch"></button>
-    <div id="mode"><div><b></b><small></small></div></div>
   </div>
-</aside>
+</header>
 <main>
-  <div class="mast"><h1 id="title"></h1><span class="today"><i data-icon="calendar"></i><time id="today"></time></span><div class="actions">
+  <div class="mast"><h1 id="title"></h1><span class="today"><i data-icon="calendar"></i><time id="today"></time></span>
+    <small id="demoNote" hidden>示例空间的操作不会保存。</small>
+    <div class="actions">
     <button id="upload"><i data-icon="upload"></i><span>导入简历</span></button>
     <button id="add" class="primary"><i data-icon="plus"></i>添加岗位</button>
   </div></div>
-  <div id="demoNote" hidden><span>示例岗位和简历仅供体验，操作不会保存。</span><button id="leave">退出示例</button></div>
   <div id="screen"></div>
   <section id="discovery" hidden>
     <div class="filterPanel card"><div id="subnav" class="tabs"></div>
@@ -138,7 +136,7 @@
   <h3>意向城市 <small>可多选</small></h3>
   <div class="line choices"><button id="nationwide">全国不限</button><label><input type="checkbox" id="remote">接受远程办公</label></div>
   <div id="picked" class="cityButtons"></div>
-  <input id="citySearch" type="search" aria-label="搜索城市" placeholder="搜索城市、拼音或首字母，如 杭州 / hangzhou / hz">
+  <input id="citySearch" type="search" aria-label="搜索城市" placeholder="城市名、拼音或首字母">
   <div id="letters" aria-label="按首字母浏览"></div>
   <div id="cityOptions"></div>
   <h3>期望月薪</h3>

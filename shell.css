@@ -1,0 +1,131 @@
+body{--gap:20px;padding:0 0 42px}
+#rail,.identity,#navigation,.railSettings{display:flex;align-items:center}
+#rail{position:sticky;top:0;z-index:3;height:var(--header);padding-inline:var(--edge);gap:24px;justify-content:space-between;background:linear-gradient(#fff 28%,#fffffff0 65%,#fff0);backdrop-filter:blur(2px)}
+.identity,.railSettings{gap:14px}
+#rail button{border:0;background:none;white-space:nowrap;gap:7px;font-size:14px;padding:7px 10px;border-radius:9px}
+#rail .brand{display:inline-flex;align-items:baseline;padding:0;gap:4px;color:#090a0d;font-size:clamp(26px,2.21vw,36px);line-height:1;letter-spacing:-.043em;font-weight:860;transform:skew(-12deg)}
+.brand i{display:block;width:.29em;height:.29em;background:#ffdb00}
+#mode{border:1px solid var(--line);border-radius:5px;font-size:12px;color:var(--gray);padding:3px 8px;white-space:nowrap}
+#navigation{gap:clamp(4px,1vw,20px)}
+#navigation button{color:var(--gray);font-weight:500}
+#navigation button.active{color:var(--ink);font-weight:650}
+#navigation button.active .icon{color:var(--blue)}
+#rail button:not(.brand):hover{background:var(--pale);color:var(--blue)}
+.railSettings{gap:4px}
+#rail #apiSetup{position:relative;width:36px;height:36px;border-radius:50%;padding:0}
+#apiSetup.ready:after{content:'';position:absolute;top:5px;right:4px;width:6px;height:6px;border-radius:50%;background:#09c84c}
+#rail #switch{margin-left:9px;color:var(--gray);font-size:13px;position:relative}
+#switch:before{content:'';position:absolute;left:-7px;width:1px;height:18px;background:var(--line)}
+main{width:min(90vw,1120px);margin:auto;overflow-wrap:anywhere}
+[data-route=discover] main,[data-route=companies] main{width:min(88vw,1380px)}
+[data-route=library] main{width:min(90vw,790px)}
+.mast{display:flex;align-items:center;gap:16px;padding:clamp(18px,3vh,36px) 0 22px}
+.mast .actions{margin-left:auto;gap:9px}
+.mast .today,.today .icon{display:none}
+[data-route=home] .mast{position:relative;z-index:1;padding:0;min-height:42px;justify-content:space-between}
+[data-route=home] .mast h1{font-size:14px;font-weight:570;letter-spacing:0}
+[data-route=home] .today{display:inline-flex;font-size:13px;color:var(--gray)}
+[data-route=home] .mast #add{border:0;min-height:36px;padding:7px 10px;font-size:14px;background:none;color:var(--ink)}
+[data-route=home] .mast #add:hover{color:var(--blue);background:var(--pale)}
+.jobRing{--diameter:min(82.75dvh,51.8vw,820px);position:relative;display:grid;place-items:center;width:100%}
+.dial{position:relative;width:var(--diameter);aspect-ratio:1;container-type:inline-size;display:grid;place-items:center}
+.dial canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media(hover:hover) and (pointer:fine){.dial canvas{pointer-events:auto}}
+.ringCenter{position:relative;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:1.6cqw;text-align:center}
+.ringCenter h2{font-size:clamp(15px,3.3cqw,24px);font-weight:550;letter-spacing:0}
+.ringCenter strong{display:block;color:var(--ink);font-weight:765;font-size:clamp(38px,14.6cqw,120px);letter-spacing:-.055em;line-height:1;max-width:41cqw}
+.ringCenter strong small{font-weight:500;letter-spacing:-.025em;font-size:.4em;color:var(--gray)}
+.ringCenter strong.longCount{font-size:10cqw}
+.ringCenter button.primary{font-size:clamp(12px,2.1cqw,15px);line-height:1.4;min-height:clamp(34px,6.6cqw,46px);padding:6px 3cqw;border-radius:99px;margin-top:1cqw;gap:8px}
+.ringCenter .icon{width:1.15em;height:1.15em}
+.ringLabel{position:absolute;gap:10px;white-space:nowrap;padding:10px 0;border:0;background:none;color:var(--ink);font-weight:500;font-size:clamp(15px,1.5vw,22px);transition:transform .35s var(--ease),color .16s var(--ease)}
+.ringLabel span{display:flex;align-items:center;font-weight:500;font-size:.9em;color:var(--gray)}
+.ringLabel .icon{width:1.18em;height:1.18em;color:var(--type);stroke-width:1.65}
+.ringLabel::after,.ringLabel::before{content:'';position:absolute;pointer-events:none;top:50%;background:var(--type)}
+.ringLabel::after{width:clamp(16px,2vw,33px);height:1px;opacity:.6}
+.ringLabel::before{width:6px;height:6px;border-radius:50%;margin-top:-2.5px}
+.slot0,.slot1,.slot2{right:calc(50% + var(--diameter)*.48 + 3vw)}
+.slot3,.slot4,.slot5{left:calc(50% + var(--diameter)*.48 + 3vw)}
+.slot0,.slot2{right:calc(50% + var(--diameter)*.4 + 3vw)}
+.slot3,.slot5{left:calc(50% + var(--diameter)*.4 + 3vw)}
+.ringLabel:nth-of-type(-n+3)::after{left:calc(100% + 12px)}
+.ringLabel:nth-of-type(-n+3)::before{left:calc(100% + 10px + clamp(16px,2vw,33px))}
+.ringLabel:nth-of-type(n+4)::after{right:calc(100% + 12px)}
+.ringLabel:nth-of-type(n+4)::before{right:calc(100% + 10px + clamp(16px,2vw,33px))}
+.slot0,.slot3{top:24%}
+.slot1,.slot4{top:50%}
+.slot2,.slot5{top:76%}
+.slot0{--type:#194dff}.slot1{--type:#00b95a}.slot2{--type:#b737ff}
+.slot3{--type:#fa493e}.slot4{--type:#ff8200}.slot5{--type:#00b8ac}
+.ringLabel{transform:translateY(-50%)}
+.ringLabel:is(:hover,:focus-visible,.highlight):not(:disabled){color:var(--ink);background:none;transform:translateY(-50%) scale(1.045)}
+.ringLabel.highlight span{color:var(--ink)}
+.ringLabel:active:not(:disabled){transform:translateY(-50%) scale(.977)}
+.homeReceipt{text-align:center;display:grid;justify-items:center;gap:5px;font-size:14px;margin:0 auto 26px}
+.homeReceipt button{padding:3px 6px;border:0;border-radius:9px;font-size:14px;color:var(--ink);background:none}
+.homeReceipt .icon{width:16px;height:16px}
+.desk{border-top:1px solid var(--line);padding-top:28px}
+@media(min-width:981px){body[data-route=home]:not(:has(.desk)){padding-bottom:0}}
+@media(min-width:761px){
+  [data-route=home] main{position:relative;display:flow-root}
+  [data-route=home] .mast{position:absolute;inset:0 0 auto;pointer-events:none}
+  [data-route=home] .mast .actions{pointer-events:auto}
+  [data-route=home] #demoNote{position:absolute;top:100%;left:0;max-width:24%}
+  .jobRing{margin-top:max(-4dvh,calc(44.65dvh - var(--header) - var(--diameter)/2))}
+}
+@media(max-aspect-ratio:133/100){.jobRing{--diameter:min(57vw,80dvh,820px)}}
+@media(min-width:1500px){[data-route=home] main{width:min(90vw,1380px)}}
+@media(max-width:1160px){
+  #rail{gap:12px}#navigation{gap:3px}#navigation button .icon{display:none}
+  .railSettings #preferences span{display:none}
+  .ringLabel{gap:7px}
+}
+@media(max-width:980px){
+  body{--gap:14px;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  #rail{backdrop-filter:none;background:white}
+  #navigation{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:white;border-top:1px solid var(--line);padding:6px 2% calc(6px + env(safe-area-inset-bottom))}
+  #navigation button .icon{display:block}
+  #rail #navigation button{flex-direction:column;font-size:12px;gap:4px;border-radius:0;padding:5px 0}
+  #navigation button.active{color:var(--blue)}
+  .railSettings #preferences span{display:inline}
+  body[data-route] main{width:92%}
+  .mast{flex-wrap:wrap;row-gap:6px}
+  #demoNote{font-size:12.5px}
+  .jobRing{--diameter:min(56vw,70dvh);margin:min(3dvh,max(-2dvh,calc(100dvh - var(--diameter) - var(--header) - 138px))) auto 0}
+  .ringLabel{font-size:14px}
+}
+@media(max-width:760px){
+  :root{--edge:4vw}
+  #mode,.railSettings #preferences span,#switch .icon{display:none}
+  #rail #switch{padding-inline:5px}
+  #rail .brand{font-size:24px}
+  .mast{padding:16px 0;gap:8px}
+  #demoNote{order:1;width:100%}
+  .mast h1{font-size:23px}
+  .mast .actions{gap:6px}
+  .mast button,.mast button.primary{padding:6px 10px;min-height:36px;gap:5px;font-size:13px}
+  [data-route=home] .mast #add{font-size:13px;padding-inline:3px}
+  [data-route=home] .today{font-size:12px}
+  .jobRing{--diameter:min(94vw,51dvh,470px);margin:0 auto 20px;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:4px}
+  .dial{grid-column:1/-1}
+  .ringCenter{gap:2cqw}
+  .ringCenter button.primary{min-height:clamp(30px,10cqw,39px);padding:5px 12px;gap:4px}
+  .ringLabel,.ringLabel:is(:hover,:focus-visible,:active,.highlight):not(:disabled){position:static;transform:none;font-size:14px;border-radius:9px;width:100%;padding:11px 0;gap:6px}
+  .ringLabel::after,.ringLabel::before{display:none}
+  .ringLabel:active:not(:disabled){background:var(--pale)}
+  .homeReceipt{margin-bottom:20px;gap:6px}
+  .homeReceipt p{font-size:13px}
+  .desk{padding-top:20px}
+}
+@media(max-width:380px){
+  .mast button .icon{display:none}
+  #rail .brand{font-size:22px}
+  .mast h1{font-size:21px}
+  .ringLabel{font-size:13px;gap:4px}
+}
+@media(max-height:660px) and (max-width:760px){
+  .jobRing{--diameter:min(90vw,clamp(264px,calc(100dvh - 304px),320px));row-gap:0;margin-bottom:6px}
+  .ringCenter{gap:1cqw}
+  .ringCenter button.primary{padding-inline:9px}
+  .ringLabel,.ringLabel:is(:hover,:focus-visible,:active,.highlight):not(:disabled){padding-block:8px}
+}

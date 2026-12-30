@@ -2,6 +2,7 @@ import { skills, extract, assess, profileOf, parsePosting, recommendations, feed
 import { preferences, initPreferences } from './preferences.js';
 import { initApi, attachAnalysis } from './api.js';
 import { icon, logo } from './visuals.js';
+import { mountRing, ringOverview } from './job-ring.js';
 import { showSource, releaseSource } from './source-view.js';
 import { initFields } from './fields.js';
 import { formatResume, sectionName } from './resume-layout.js';
@@ -28,6 +29,7 @@ const samples = [
 ].map(([title,company,city,pay,source,jd], index) => ({title,company,city,pay,source,jd,id:`demo${index}`,demo:true,addedAt:Date.now()-index*86400000}));
 
 const stages = ['待确认','待手动投递','已投递','已沟通','面试中','已结束'];
+const stageActions = {pending:'待确认',prepared:'待手动投递',applied:'已投递',contacted:'已沟通',interview:'面试中'};
 const navItems = [['home','工作台','grid'],['discover','岗位发现','search'],['tracking','投递追踪','send'],['companies','企业调查','company'],['library','简历中心','file']];
 const readJobs = () => JSON.parse(localStorage.getItem('positions') || '[]');
 let jobs = readJobs();
@@ -50,7 +52,7 @@ function evaluated(list=currentJobs(),resume=currentResume(),prefs=currentPrefer
   return list.map(job => assess(job,profile,prefs));
 }
 const recommended = job => !job.blocked && !job.stage && job.group!==3;
-function showToast(message,duration=3000) {
+function showToast(message,duration=4000) {
   $('toast').textContent = message;
   $('toast').hidden = false;
   clearTimeout(showToast.timer);
@@ -79,14 +81,20 @@ function home() {
       ['collect','收集岗位','从企业官网和招聘平台选取职位，也可以手动添加。','选择来源',false]
     ];
     const next=steps.findIndex(step=>!step[4]);
-    return `<section class="setup"><h2>求职准备</h2><p>可以从任意一步开始。</p>
-      <div class="setupList">${steps.map(([action,label,description,verb,done],index)=>`<button data-action="${action}" class="setupRow ${index===next?'current':''}"><span class="stepNumber">${done?icon('check'):'0'+(index+1)}</span><span><b>${label}</b><small>${esc(description)}</small></span><span class="stepVerb">${verb}${icon('next')}</span></button>`).join('')}</div>
-      <button class="textAction" data-action="demo">先用示例岗位试试 ${icon('arrow')}</button><div id="homeSource" hidden></div></section>`;
+    const shortcuts=steps.map(([action,label,description,verb,done],index)=>[action,label,['file','sliders','search'][index],done?icon('check'):'',esc(description)]);
+    shortcuts.push(['discover','岗位发现','work'],['tracking','投递追踪','send'],['companies','企业调查','company']);
+    const [action,,description,verb]=steps[next];
+    return `${ringOverview({label:'求职准备',count:steps.filter(step=>step[4]).length,total:steps.length,action,verb,shortcuts})}
+      <div class="homeReceipt"><p>${esc(description)}</p><button data-action="demo">先用示例岗位试试 ${icon('arrow')}</button></div>`;
   }
   const today=new Date().toDateString();
   const fresh=rows.filter(job=>job.group<2 && new Date(job.addedAt).toDateString()===today).length;
-  const counts=[['优先考虑',rows.filter(job=>job.group===0).length,'priority'],['待确认',results.filter(job=>job.stage==='待确认').length,'pending'],['待投递',results.filter(job=>job.stage==='待手动投递').length,'prepared'],['面试中',results.filter(job=>job.stage==='面试中').length,'interview']];
-  return `<div class="overview">${counts.map(([label,count,action])=>`<button data-action="${action}">${label}<strong>${count}</strong></button>`).join('')}</div>
+  const shortcuts=[['priority','优先考虑','star',rows.filter(job=>job.group===0).length],
+    ...[['pending','info'],['prepared','file'],['applied','send'],['contacted','chat'],['interview','calendar']]
+      .map(([action,name])=>[action,action==='prepared'?'待投递':stageActions[action],name,results.filter(job=>job.stage===stageActions[action]).length])];
+  const viewed=rows.filter(job=>job.viewedAt).length;
+  return `${ringOverview({label:'推荐岗位',count:rows.length,progress:rows.length?viewed/rows.length:0,action:'discover',verb:'查看岗位',shortcuts})}
+    <div class="homeReceipt"><p>已浏览 ${viewed} / ${rows.length} 个推荐岗位</p><button data-action="active">跟进中 · ${results.filter(active).length} 个岗位 ${icon('arrow')}</button></div>
     <div class="desk"><div class="inbox">
       ${agenda(results).length?schedule(results,'近期安排',4):''}
       ${dailyQueue(results)}
@@ -96,7 +104,7 @@ function home() {
     </div><div class="contextRail"><section><h3>当前简历</h3><button class="fileRow" data-action="library">${icon('file')}<span>${esc(resume.name||'导入简历')}</span>${icon('next')}</button>
     <p>${esc(skills(resume.text).slice(0,6).join('、'))}</p></section>
     <section><div class="cardTitle"><h3>求职偏好</h3><button data-action="preferences">修改</button></div><p>${esc(intent||'暂未设置城市和岗位')}</p></section>
-    <div id="homeSource"></div><button class="textAction" data-action="active">跟进中 · ${results.filter(active).length} 个岗位 ${icon('next')}</button></div></div>`;
+    <div id="homeSource"></div></div></div>`;
 }
 function schedule(list,title,limit=Infinity) {
   const events=agenda(list);
@@ -121,7 +129,7 @@ function tracking() {
       const items=list.filter(job=>job.stage===stage);
       return `<section class="lane stage-${stages.indexOf(stage)}"><div class="cardTitle"><b>${stage}</b><small>${items.length}</small></div>
         ${items.map(job=>`<button data-job="${esc(job.id)}" class="trackCard"><b>${esc(job.title)}</b><span>${esc(job.company)}</span><small>${esc(job.outcome||job.city||'地点未知')} · ${esc(job.source||'其他')}</small></button>`).join('') || '<p>暂无岗位</p>'}</section>`;
-    }).join('')}</div>${reviewSummary(list,esc)}${!list.some(job=>job.stage)?`<div class="empty"><p>进入岗位详情，选择「加入投递追踪」即可在这里记录进度。</p><button data-action="discover">查看岗位 ${icon('arrow')}</button></div>`:''}`;
+    }).join('')}</div>${reviewSummary(list,esc)}${!trackFilter && !visible.length?`<div class="empty"><p>进入岗位详情，选择「加入投递追踪」即可在这里记录进度。</p><button data-action="discover">查看岗位 ${icon('arrow')}</button></div>`:''}`;
 }
 const versions=()=>JSON.parse(localStorage.getItem('jobpilot.versions')||'[]');
 const research=()=>JSON.parse(localStorage.getItem('jobpilot.research')||'[]');
@@ -215,7 +223,10 @@ function companies() {
       ${list.map(job=>`<button data-job="${esc(job.id)}">${esc(job.title)}<small>${esc(job.city||'地点未知')}</small>${icon('next')}</button>`).join('')}</section>`;}).join('')}</div>
     ${groups.size?'':`<section class="card empty">${icon('company')}<h3>暂无可查看的企业</h3><p>添加岗位后，可按公司查看招聘职位和工作城市。</p><button data-action="add">添加岗位</button></section>`}`;
 }
+let releaseRing;
 function render() {
+  releaseRing?.();
+  releaseRing=null;
   if (route!=='discover' && $('drawer').classList.contains('inlineDetail')) $('drawer').close();
   document.body.dataset.route=route;
   $('navigation').innerHTML = navItems.map(([id,label,name])=>`<button data-action="${id}" ${route===id?'class="active" aria-current="page"':''}>${icon(name)}${label}</button>`).join('');
@@ -223,19 +234,19 @@ function render() {
   $('today').parentElement.hidden=route!=='home';
   const now=new Date();
   $('today').textContent = `${now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · ${now.toLocaleDateString('zh-CN',{weekday:'long'})}`;
-  $('mode').querySelector('b').textContent = demo ? '示例空间' : '个人空间';
-  $('mode').querySelector('small').textContent = demo ? '体验数据不保存' : '本地工作区';
+  $('mode').textContent = demo ? '示例空间' : '个人空间';
   $('switch').innerHTML = icon('switch')+(demo ? '退出示例' : '示例空间');
   $('upload').querySelector('span').textContent = personal.text ? '我的简历' : '导入简历';
   $('demoNote').hidden = !demo;
   $('screen').innerHTML = route==='home'?home():route==='tracking'?tracking():route==='companies'?companies():route==='library'?library():'';
+  if (route==='home') releaseRing=mountRing($('screen').querySelector('.jobRing'));
   if (route==='companies') initDiligence();
   $('upload').hidden=route!=='discover' || demo;
   $('add').hidden=route==='library';
   $('discovery').hidden = route!=='discover';
   if (!demo && (route==='home' || route==='discover')) {
-    if (route==='home') $('homeSource').innerHTML=collector.bar();
-    else $('screen').innerHTML=collector.bar();
+    const container=route==='home'?$('homeSource'):$('screen');
+    if (container) container.innerHTML=collector.bar();
     collector.paint();
   }
   if (route==='discover') filterResults();
@@ -288,11 +299,11 @@ function filterResults() {
   if (selected && !list.some(job=>job.id===selected)) $('drawer').close();
   $('results').innerHTML = list.map(job=>`<div class="resultCard card"><button class="resultLink" data-job="${esc(job.id)}">${logo(job)}
     <span class="resultMain"><b>${esc(job.title)}</b><span>${esc(job.company)} · ${esc(job.city||'地点未知')}</span><small>${[job.hiring.type,job.source||'其他',job.subscription,job.expanded?'相关方向':'',job.summary?'仅摘要':'',job.status,job.feedId?`收集于 ${new Date(job.addedAt).toLocaleDateString('zh-CN')}`:'',job.published?`发布于 ${job.published}`:'',job.stage].filter(Boolean).map(esc).join(' · ')}</small></span>
-    <span class="resultSide"><strong>${esc(job.pay||'薪资未知')}</strong><span class="decision tone-${job.group}">${recommendations[job.group]}</span></span>
-    <span class="reason">${esc(job.reason)}</span></button>
-    ${original(job.url)?`<a class="original" href="${esc(original(job.url))}" target="_blank" rel="noreferrer">查看原始职位 ↗</a>`:''}
-    ${!job.stage && !job.blocked?`<div class="careerTools"><button aria-label="准备投递 ${esc(job.company)} ${esc(job.title)}" data-quick="${esc(job.id)}" data-stage="待手动投递">准备投递</button><button aria-label="记为已投递 ${esc(job.company)} ${esc(job.title)}" data-quick="${esc(job.id)}" data-stage="已投递">记为已投递</button></div>`:''}
+    <strong class="resultPay">${esc(job.pay||'薪资未知')}</strong><span class="reason">${esc(job.reason)}</span>
+    <span class="decision tone-${job.group}">${recommendations[job.group]}</span></button>
+    <div class="resultActions">${!job.stage && !job.blocked?`<button aria-label="准备投递 ${esc(job.company)} ${esc(job.title)}" data-quick="${esc(job.id)}" data-stage="待手动投递">准备投递</button><button aria-label="记为已投递 ${esc(job.company)} ${esc(job.title)}" data-quick="${esc(job.id)}" data-stage="已投递">记为已投递</button>`:''}${original(job.url)?`<a class="original" href="${esc(original(job.url))}" target="_blank" rel="noreferrer">查看原始职位 ↗</a>`:''}</div>
     <button class="saveJob" data-save="${esc(job.id)}" aria-pressed="${!!job.saved}" aria-label="收藏 ${esc(job.title)}" title="${job.saved?'取消收藏':'收藏岗位'}">${icon('bookmark')}</button></div>`).join('') || `<div class="empty card">${icon(noFavorites?'bookmark':'work')}<h3>${noFavorites?'还没有收藏':filtered?'没有符合条件的岗位':'暂无推荐岗位'}</h3><p>${noFavorites?'点击岗位旁的书签，即可加入收藏。':filtered?'换个关键词，或清除筛选条件试试。':'粘贴招聘信息，查看与简历的匹配情况。'}</p><button data-action="${filtered?'reset':'add'}">${filtered?'查看全部推荐':'添加岗位'}</button></div>`;
+  if (list.length) $('results').insertAdjacentHTML('afterbegin','<div class="resultHead" aria-hidden="true"><div><span>岗位 / 公司</span><span>薪资</span><span class="reasonHead">匹配依据</span><span>推荐结论</span></div><span>操作</span></div>');
   if (selected && $('drawer').open) markSelection(selected);
 }
 function changeStage(job,stage,outcome='',version,endReason='') {
@@ -747,6 +758,7 @@ function openEditor(job={}) {
 }
 function switchSpace(value) {
   demo=value;
+  $('toast').hidden=true;
   resetFilters();
   route=demo?'discover':'home';
   window.scrollTo(0,0);
@@ -817,7 +829,7 @@ document.addEventListener('keydown',event=>{
   if (event.key==='ArrowRight') $('nextJob')?.click();
   if (event.key==='ArrowLeft') $('previousJob')?.click();
 });
-$('switch').onclick=$('leave').onclick=()=>switchSpace(!demo);
+$('switch').onclick=()=>switchSpace(!demo);
 $('upload').onclick=openResume;
 $('add').onclick=()=>openEditor();
 $('reset').onclick=()=>{resetFilters();filterResults();};
@@ -880,7 +892,7 @@ document.addEventListener('click',async event=>{
   if (!demo && (['backup','restore','wipe','snapshot'].includes(action) || button.matches('[data-use],[data-remove]'))) return manageData(action,button);
   if (!action) return;
   if (action==='demo') return switchSpace(true);
-  if (action==='collect') return document.querySelector('[data-config]').click();
+  if (action==='collect') return collector.open();
   if (action==='resume') return openResume();
   if (action==='add') return openEditor();
   if (action==='preferences') return $('preferences').click();
@@ -892,9 +904,8 @@ document.addEventListener('click',async event=>{
     route='discover';
     window.scrollTo(0,0);
   }
-  const stageActions={active:'active',interview:'面试中',prepared:'待手动投递',pending:'待确认'};
-  if (stageActions[action]) {
-    trackFilter=stageActions[action];
+  if (action==='active' || stageActions[action]) {
+    trackFilter=stageActions[action] || 'active';
     route='tracking';
     window.scrollTo(0,0);
   }

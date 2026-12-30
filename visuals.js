@@ -31,19 +31,8 @@ export function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
 }
 
-const logos = [
-  '<path d="M24 7 8 29h8L9 39h30l-7-10h8Z" fill="#bcffe2"/><path d="M24 7v32h15l-7-10h8Z" fill="white"/><path d="m24 20-8 11h8z" fill="#0ba584"/>',
-  '<circle cx="24" cy="26" r="13"/><path fill="#ffcf68" d="M24 14q0-10 13-8-1 10-13 8M19 17a10 10 0 0 0 6 19 16 16 0 0 1-6-19"/>',
-  '<path d="M11 30 21 11q3-5 6 0l3 6-9 15q-4 7-10-2"/><path d="M24 35h12q5 0 3-4l-7-12z" fill="#bde8ff"/>',
-  '<path d="m6 31 10-17 8 14 8-19 11 23-12-8-7 14-9-13Z"/>',
-  '<path d="m23 6 4 13 14 4-14 5-4 14-5-14-13-5 13-4Z"/><circle cx="36" cy="12" r="4"/>'
-];
-
-export function logo(job) {
-  const sample = /^demo[0-4]$/.test(job.id);
-  const index = sample ? Number(job.id.slice(-1)) : job.company.codePointAt(0) % logos.length;
-  const content = sample ? `<svg viewBox="0 0 48 48" fill="white">${logos[index]}</svg>` : job.company.match(/[\p{L}\p{N}]/u)?.[0] || '企';
-  return `<span class="logo tone${index}" aria-hidden="true">${content}</span>`;
+export function logo() {
+  return `<span class="logo" aria-hidden="true">${icon('company')}</span>`;
 }
 
 export function waves() {
