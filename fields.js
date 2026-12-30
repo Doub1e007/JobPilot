@@ -13,7 +13,6 @@ const roles={
 const benefits='双休 五险一金 六险一金 弹性工作 远程办公 不加班 带薪年假 年终奖 股票期权 餐补 交通补贴 住房补贴 国企 央企 外企 上市公司 自研 直签';
 const split=value=>value.split(/[,，、;；\n]+/).map(item=>item.trim()).filter(Boolean);
 const salarySteps=[3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,24,25,28,30,32,35,38,40,45,50,55,60,70,80,90,100];
-const money=value=>`${Math.round(value*1000).toLocaleString('zh-CN')} 元`;
 
 function button(text,action) {
   const control=document.createElement('button');
@@ -96,7 +95,7 @@ function tagPicker(id,placeholder,groups={}) {
 function salaryField(id,update) {
   const field=byId(id),choice=byId(id+'Choice');
   choice.add(new Option('不限',''));
-  for (const step of salarySteps) choice.add(new Option(`${step}K · ${money(step)}`,String(step)));
+  for (const step of salarySteps) choice.add(new Option(`${step}K`,String(step)));
   choice.add(new Option('自定义月薪…','custom'));
   const box=document.createElement('div');
   box.className='salaryEntry';
@@ -126,8 +125,8 @@ export function setupPickers(getJobs) {
   function refresh() {
     const conflict=ideal.value!=='' && +ideal.value<+minimum.value;
     hint.classList.toggle('invalid',conflict);
-    hint.textContent=conflict?'理想月薪不能低于最低月薪，请调整。':
-      [minimum.value && `最低 ${money(minimum.value)}`,ideal.value && `理想 ${money(ideal.value)}`].filter(Boolean).join(' · ') || '1K = 1,000 元。选择自定义可输入小数，如 12.5K。';
+    hint.hidden=!conflict;
+    hint.textContent=conflict?'理想月薪不能低于最低月薪，请调整。':'';
     byId('prefSections').firstElementChild.classList.toggle('invalid',conflict);
   }
   const setMinimum=salaryField('minimum',refresh),setIdeal=salaryField('ideal',refresh);
