@@ -2,14 +2,7 @@ import {skills} from './engine.js';
 
 export {recruiting} from './eligibility.js';
 
-export function original(value) {
-  const url=URL.parse(value);
-  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return '';
-  if (/(^|\.)zhipin\.com$/.test(url.hostname)) return /^\/job_detail\/[\w~-]+\.html$/.test(url.pathname)?url.href:'';
-  if (/(^|\.)liepin\.com$/.test(url.hostname)) return /^\/(?:job|a)\/[\w-]+\.shtml$/.test(url.pathname)?url.href:'';
-  if (/^\/(?:index\.html?|jobs?|careers?|search|positions?)?\/?$/i.test(url.pathname) && !/(?:jobid|postid|gh_jid|id)=/i.test(url.search+url.hash)) return '';
-  return url.href;
-}
+export {original} from './availability.js';
 
 export function evidenceFor(text,terms) {
   const lines=text.split(/[。；\n]/).map(line=>line.trim()).filter(Boolean);

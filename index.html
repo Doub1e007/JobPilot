@@ -26,6 +26,7 @@
     <button id="upload"><i data-icon="upload"></i><span>导入简历</span></button>
     <button id="add" class="primary"><i data-icon="plus"></i>添加岗位</button>
   </div></div>
+  <section id="returnVisits" class="card careerBox" aria-label="原页操作待确认" hidden></section>
   <div id="screen"></div>
   <section id="discovery" hidden>
     <div class="filterPanel card"><div id="subnav" class="tabs"></div>
@@ -40,7 +41,7 @@
       <select id="cohort" aria-label="毕业年份" hidden><option value="">全部毕业年份</option></select>
       <select id="source" aria-label="来源"><option value="">全部来源</option><option>BOSS直聘</option><option>猎聘</option><option>企业官网</option><option>其他</option></select>
       <select id="subscription" aria-label="岗位订阅"><option value="">全部订阅</option></select>
-      <select id="freshness" aria-label="岗位时效"><option value="">全部时效</option><option>近 7 天发布</option><option>发布超 30 天</option><option>近期未核对</option><option>疑似失效</option><option>内容待刷新</option><option>发布时间未知</option><option>列表仍可见</option></select>
+      <select id="freshness" aria-label="岗位时效"><option value="">全部时效</option><option>近 7 天发布</option><option>已人工核实</option><option>发布超 30 天</option><option>近期未核对</option><option>疑似失效</option><option>已失效</option><option>内容待刷新</option><option>发布时间未知</option><option>列表仍可见</option><option>有发布日期</option></select>
       <select id="group" aria-label="推荐结论"><option value="">全部结论</option><option>优先考虑</option><option>可以尝试</option><option>待核实</option><option>不建议投</option></select>
       <label><input type="checkbox" id="compact"> 紧凑模式</label>
       <button id="reset">重置</button>
@@ -58,8 +59,8 @@
   <small id="collectYield" hidden></small><div id="feedChoices"></div>
   <div class="pair">
     <label>更新频率<select id="collectHours"><option value="1">每小时</option><option value="6">每 6 小时</option><option value="12">每 12 小时</option><option value="24">每天</option></select></label>
-    <label>每轮精选上限<select id="collectLimit"><option value="10">10 个</option><option value="30">30 个</option><option value="50">50 个</option></select></label>
-    <label>每轮尝试补全原文<select id="detailBudget"><option value="0">仅手动</option><option value="4">4 个</option><option value="8">8 个</option><option value="16">16 个</option></select></label>
+    <label>每轮精选上限<select id="collectLimit"><option value="10">10 个</option><option value="30">30 个</option><option value="50">50 个</option><option value="100">100 个</option></select></label>
+    <label>每轮尝试补全原文<select id="detailBudget"><option value="0">仅手动</option><option value="4">4 个</option><option value="8">8 个</option><option value="16">16 个</option><option value="32">32 个</option></select></label>
   </div>
   <label class="tick"><input type="checkbox" id="backgroundFeeds">关闭页面后继续读取公开列表（仅自动收集）</label>
   <p>默认仅页面打开时执行。勾选后本地服务运行期间最多连续 7 天暂存各来源最近一次成功的列表，下次打开再匹配。停止本地服务将清空暂存并终止后台任务。来源缓存 15 分钟，在招状态以官网为准。</p>

@@ -31,6 +31,7 @@ export function employerClues(jobs) {
 export function employerNotes(entry) {
   if (!entry) return [];
   const alerts=[];
+  if (entry.at && Date.now()-entry.at>30*86400000) alerts.push('核查记录已超过 30 天，建议在投递或签约前重新确认');
   if (entry.contract && entry.insurer && companyKey(entry.contract)!==companyKey(entry.insurer)) alerts.push('签约与参保名称不同，请核实关系');
   if (entry.legalName && entry.contract && companyKey(entry.legalName)!==companyKey(entry.contract)) alerts.push('工商记录与合同主体不同，请核实实际雇主');
   if (entry.findings) alerts.push(`个人核查线索：${entry.findings}`);
@@ -45,6 +46,12 @@ export function companyMatches(rows,value) {
 }
 
 export function initDiligence() {
+  for (const button of document.querySelectorAll('[data-questions]')) button.onclick=async()=>{
+    const card=button.closest('section');
+    const text=card.querySelector('[data-checklist]').textContent;
+    try {await navigator.clipboard.writeText(text);button.textContent='已复制核查问题';}
+    catch {button.textContent='请展开问题并手动复制';}
+  };
   const input=document.getElementById('issuer');
   const output=document.getElementById('issuerResults');
   const find=document.getElementById('issuerSearch');

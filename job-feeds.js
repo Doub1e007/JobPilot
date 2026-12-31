@@ -72,8 +72,8 @@ async function read(url,signal,html=false) {
   return html?text:JSON.parse(text);
 }
 
-async function listings(campus,signal) {
-  const page=campus?'https://www.zhipin.com/xiaoyuan/wh/':'https://www.liepin.com/zpjavafwdzc/';
+async function listings(campus,signal,path='/zpjavafwdzc/') {
+  const page=campus?'https://www.zhipin.com/xiaoyuan/wh/':`https://www.liepin.com${path}`;
   const html=await read(page,signal,true);
   const cards=html.split(campus?'class="job-card"':'data-nick="job-detail-job-info"').slice(1);
   const items=[];
@@ -195,12 +195,26 @@ async function smartBoard(name,signal) {
 }
 
 export async function jobDescription(feedId) {
-  const match=typeof feedId==='string' && feedId.match(/^([a-z]+):(\d{6,24})$/);
+  const match=typeof feedId==='string' && feedId.match(/^([a-z]+(?:-[a-z]+)*):(\d{6,24})$/);
   const source=match && sources.find(item=>item.id===match[1]);
-  if (!source || !(source.board || source.id==='tencent')) return {error:'该来源暂不支持补全'};
+  if (!source || !(source.board || source.id==='tencent' || source.id.startsWith('liepin-'))) return {error:'该来源暂不支持补全'};
   const signal=AbortSignal.timeout(12000);
   try {
     const id=match[2];
+    if (source.id.startsWith('liepin-')) {
+      const html=await read(`https://www.liepin.com/job/${id}.shtml`,signal,true);
+      const rows=[];
+      for (const script of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+        try {
+          const parsed=JSON.parse(script[1]);
+          rows.push(...(Array.isArray(parsed)?parsed:parsed['@graph']||[parsed]));
+        } catch {continue;}
+      }
+      const row=rows.find(item=>[item?.['@type']].flat().includes('JobPosting') && (String(item.identifier?.value??item.identifier)===id || new RegExp(`/(?:job|a)/${id}\\.shtml(?:[?#]|$)`).test(String(item.url||''))));
+      const jd=plain(row?.description);
+      if (jd.length<80) throw Error();
+      return {jd:jd.slice(0,16000),summary:jd.length>16000};
+    }
     let responsibilities,requirements;
     if (source.id==='tencent') {
       const {Code,Data}=await read(`https://careers.tencent.com/tencentcareer/api/post/ByPostId?postId=${id}&language=zh-cn`,signal);
@@ -220,9 +234,25 @@ export async function jobDescription(feedId) {
   } catch {return {error:'未取得完整要求，请查看原文。原记录已保留。'};}
 }
 
-async function board({id,board:boardName},signal) {
+async function board({id,board:boardName,ashby,listingPath},signal) {
+  if (ashby) {
+    const {jobs}=await read(`https://api.ashbyhq.com/posting-api/job-board/${id}`,signal);
+    const items=[];
+    for (const row of jobs) {
+      if (row.isListed!==true) continue;
+      const locations=[row,...(row.secondaryLocations||[])].flatMap(item=>{
+        const address=item.address?.postalAddress;
+        if (!/^(?:cn|china|中国)$/i.test(address?.addressCountry)) return [];
+        return [address.addressLocality||item.location];
+      });
+      if (!locations.length) continue;
+      items.push({id:row.id,title:row.title,url:row.jobUrl,...placesFor(locations.join('、')),
+        jd:row.descriptionPlain || plain(row.descriptionHtml),published:row.publishedAt?.slice(0,10)});
+    }
+    return {items};
+  }
   if (boardName) return smartBoard(boardName,signal);
-  if (id==='boss-campus' || id==='liepin-java') return listings(id==='boss-campus',signal);
+  if (id==='boss-campus' || id.startsWith('liepin-')) return listings(id==='boss-campus',signal,listingPath);
   if (id==='tencent') return tencent(signal);
   if (id==='amazon') return amazon(signal);
   if (id==='weride') {

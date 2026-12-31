@@ -1,4 +1,5 @@
 import {neighborSkills,skills} from './job-language.js';
+import {availability} from './availability.js';
 
 const domains=[
   ['交易订单',/交易系统|订单|电商交易|checkout|order (?:management|processing|fulfillment)|\borders\b|trading system/i],
@@ -146,13 +147,5 @@ export function compareExperience(clauses,profile,hits) {
 }
 
 export function listingStatus(job,now=Date.now()) {
-  const published=Date.parse(/^\d{4}-\d\d-\d\d$/.test(job.published)?`${job.published}T00:00:00`:job.published);
-  const age=Number.isFinite(published)?(now-published)/86400000:null;
-  if (job.missingRuns>=2) return '疑似失效';
-  if (job.detailStale) return '内容待刷新';
-  if (job.lastSeen && now-job.lastSeen>7*86400000) return '近期未核对';
-  if (age!==null && age>=0 && age<7) return '近 7 天发布';
-  if (age!==null && age>30) return '发布超 30 天';
-  if (job.lastSeen && job.lastSeen>job.addedAt) return '列表仍可见';
-  return age===null?'发布时间未知':'有发布日期';
+  return availability(job,now).status;
 }

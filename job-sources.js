@@ -1,6 +1,7 @@
 export const sources = [
   {id:'boss-campus',company:'BOSS直聘',area:'公开校招精选'},
   {id:'liepin-java',company:'猎聘',area:'公开 Java 岗位'},
+  ...[['beijing','bj','北京'],['shanghai','sh','上海'],['guangzhou','gz','广州'],['shenzhen','sz','深圳'],['nanjing','nj','南京'],['hangzhou','hz','杭州'],['chengdu','cd','成都'],['wuhan','wuhan','武汉']].map(([name,code,city])=>({id:`liepin-${name}`,company:'猎聘',area:`${city} Java 社招公开精选`,listingPath:`/city-${code}/zpjavafwdzc/`,added:true})),
   {id:'tencent',company:'腾讯',area:'技术社招'},
   {id:'riotgames',company:'拳头游戏',area:'游戏研发'},
   {id:'weride',company:'文远知行',area:'自动驾驶'},
@@ -16,5 +17,9 @@ export const sources = [
   {id:'flexport',company:'Flexport',area:'物流平台',added:true},
   {id:'eclipsetrading',company:'Eclipse Trading',area:'交易系统',added:true},
   {id:'grab',company:'Grab',area:'出行与支付',board:'Grab',added:true},
-  {id:'continental',company:'大陆集团',area:'汽车技术',board:'Continental',added:true}
+  {id:'continental',company:'大陆集团',area:'汽车技术',board:'Continental',added:true},
+  {id:'duolingo',company:'多邻国',area:'语言学习与移动研发',added:true},
+  {id:'thetradedesk',company:'The Trade Desk',area:'广告平台与高性能计算',added:true},
+  {id:'airbnb',company:'Airbnb',area:'旅行平台与机器学习',added:true},
+  {id:'airwallex',company:'空中云汇',area:'跨境支付与企业技术',ashby:true,added:true}
 ];

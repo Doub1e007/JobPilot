@@ -1,5 +1,5 @@
 import {sources} from './job-sources.js';
-import {jobLink,mergeFeeds} from './collect-jobs.js';
+import {jobLink,mergeFeeds,collectionSummary} from './collect-jobs.js';
 import {blockedCompany} from './engine.js';
 import {icon} from './visuals.js';
 
@@ -41,7 +41,7 @@ function reuseDetails(feeds,existing) {
 }
 
 async function completeCandidates(preview,signal,budget) {
-  const supported=new Set(sources.filter(source=>source.board || source.id==='tencent').map(source=>source.id));
+  const supported=new Set(sources.filter(source=>source.board || source.id==='tencent' || source.id.startsWith('liepin-')).map(source=>source.id));
   const history=JSON.parse(localStorage.getItem(attemptsKey)||'[]').filter(([,at])=>at>Date.now()-86400000);
   const attempts=new Map(history);
   const pools=[[],[],[]];
@@ -55,7 +55,7 @@ async function completeCandidates(preview,signal,budget) {
   }
   const stats={attempted:0,completed:0};
   if (!queue.length) return stats;
-  const deadline=AbortSignal.any([signal,AbortSignal.timeout(24000)]);
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(60000)]);
   async function worker() {
     while (queue.length && !deadline.aborted) {
       const job=queue.shift();
@@ -166,8 +166,8 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
     }
     byId('collectStatus').textContent=text+(!running && report?.attempted?` · 补全 ${report.completed}/${report.attempted}`:'');
     const coverage=report?.coverage;
-    byId('collectYield').hidden=!coverage || !report.added;
-    if (coverage) byId('collectYield').textContent=`上次去重新增 ${report.added} 个，其中完整正文 ${coverage.complete} 个，优先考虑或可以尝试 ${coverage.ready} 个，相关方向补充 ${coverage.expanded} 个。`;
+    byId('collectYield').hidden=!coverage;
+    byId('collectYield').textContent=collectionSummary(report);
     byId('collectPause').hidden=!enabled;
     byId('collectEnable').disabled=byId('collectOnce').disabled=!!running || saving;
     byId('collectPause').disabled=saving;
@@ -187,7 +187,7 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
     showNewSources();
     byId('collectHours').value=settings.hours;
     byId('collectLimit').value=settings.limit;
-    byId('detailBudget').value=settings.budget??8;
+    byId('detailBudget').value=settings.budget??16;
     byId('backgroundFeeds').checked=!!settings.background;
     byId('backgroundState').textContent='';
     if (settings.background) background('status').catch(()=>byId('backgroundState').textContent='无法确认后台状态，请检查本地服务');
@@ -211,10 +211,10 @@ export function initCollector({readJobs,getPreferences,getResume,apply,notify,ca
       const merge=()=>mergeFeeds(readJobs(),feeds,getPreferences(),getResume(),settings.limit);
       reuseDetails(feeds,readJobs());
       const preview=merge();
-      const stats=await completeCandidates(preview,controller.signal,settings.budget??8);
+      const stats=await completeCandidates(preview,controller.signal,settings.budget??16);
       if (controller.signal.aborted || !canRun() || JSON.stringify(config())!==JSON.stringify(settings)) return;
-      const {jobs,added,updated,reports,coverage,changed,rejected:skipped}=stats.attempted?merge():preview;
-      const result={at:Date.now(),added,updated,reports,coverage,failed,...stats};
+      const {jobs,added,updated,reports,coverage,reasons,duplicates,overflow,changed,rejected:skipped}=stats.attempted?merge():preview;
+      const result={at:Date.now(),added,updated,reports,coverage,reasons,duplicates,overflow,failed,...stats};
       if (failed===feeds.length) result.error='来源均未连接，原有岗位已保留';
       else if (!reports.some(item=>item.matched)) result.error='没有匹配项，请查看来源状态或调整求职偏好';
       const previousSkipped=recentSkipped();

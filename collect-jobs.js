@@ -39,6 +39,7 @@ export function previewPostings(text,existing,prefs,resume) {
     content.add(key);
     if (link) links.add(link);
     const result=assess(job,profile,prefs);
+    if (result.access.stop) return {label,reason:result.access.stop};
     if (result.blocked) return {label,reason:'公司在排除名单中'};
     return {label,job,checked:!result.conflicts.length && result.targetMatch,reason:`${recommendations[result.group]} · ${result.reason}`};
   });
@@ -55,6 +56,8 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
   const candidates=[];
   const pool=[];
   const reports=[];
+  const reasons={};
+  let duplicates=0,overflow=0;
   for (const feed of feeds) {
     const report={id:feed.id,error:feed.error,scanned:feed.jobs?.length||0,matched:0,complete:0,ready:0,expanded:0,added:0,updated:0,filtered:0,limited:feed.limited,fetchedAt:feed.fetchedAt};
     reports.push(report);
@@ -84,14 +87,16 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
         }
         updates.set(prior.id,next);
       }
-      const candidate=updates.get(prior?.id)||prior||job;
+      const candidate=updates.get(prior?.id)||prior||{...job,lastSeen:seenAt};
       const result=assess(candidate,profile,prefs);
       const skip=!result.targetMatch;
-      if (job.summary && !job.detailAt && !candidate.userEdited && (!prior || candidate.summary || candidate.detailStale) && !result.blocked && (!result.conflicts.length || candidate.detailStale)) {
-        candidates.push({job,priority:prior?2:skip?0:1,rank:result.rank+(result.direct ? .3 : result.potential ? .25 : 0)});
+      if (job.summary && !job.detailAt && !candidate.userEdited && (!prior || candidate.summary || candidate.detailStale) && !result.blocked && !result.access.stop && (!result.conflicts.length || candidate.detailStale)) {
+        candidates.push({job,priority:prior?2:skip?0:1,rank:result.rank+(result.direct ? .3 : result.potential ? 3 : 0)+(prior?.saved || prior?.stage?4:0)});
       }
       if (result.conflicts.length || skip) {
         report.filtered++;
+        const cause=filterCause(result,job);
+        reasons[cause]=(reasons[cause]||0)+1;
         if (!prior && !result.blocked && !links.has(jobLink(job.url)) && !content.has(fingerprint(job))) rejected.push({job,reason:result.conflicts.join('；')||(job.summary?'摘要未命中关键词，完整要求待核实':'未命中目标关键词'),seenAt});
         continue;
       }
@@ -99,28 +104,60 @@ export function mergeFeeds(existing,feeds,prefs,resume,limit,now=Date.now()) {
       if (!candidate.summary && !candidate.detailStale) report.complete++;
       if (result.group<2) report.ready++;
       if (result.expanded) report.expanded++;
-      if (prior || links.has(jobLink(job.url)) || content.has(fingerprint(job))) continue;
+      if (prior || links.has(jobLink(job.url)) || content.has(fingerprint(job))) {duplicates++;continue;}
       const score=(result.direct ? .25 : 0)+result.rank+Math.min(result.hits.length,5)*0.1;
-      queue.push({job:{...job,lastSeen:seenAt,checkedAt:seenAt},group:result.group,expanded:!!result.expanded,score,report});
+      queue.push({job:{...job,lastSeen:seenAt,checkedAt:seenAt},group:result.group,usable:result.access.usable,expanded:!!result.expanded,score,report});
     }
     queue.sort((left,right)=>left.group-right.group || right.score-left.score);
     queue.forEach((item,index)=>pool.push({...item,score:item.score+.12/(index+1)}));
   }
   const additions=[];
-  const coverage={complete:0,ready:0,expanded:0};
+  const coverage={complete:0,usable:0,ready:0,expanded:0};
   pool.sort((left,right)=>left.group-right.group || right.score-left.score);
-  for (const {job,report,group,expanded} of pool) {
-    if (additions.length>=limit) break;
+  for (const {job,report,group,expanded,usable} of pool) {
     const link=jobLink(job.url),key=fingerprint(job);
-    if (indexed.has(job.feedId) || link && links.has(link) || content.has(key)) continue;
+    if (indexed.has(job.feedId) || link && links.has(link) || content.has(key)) {duplicates++;continue;}
     indexed.set(job.feedId,job);
     if (link) links.add(link);
     content.add(key);
+    if (additions.length>=limit) {overflow++;continue;}
     additions.push({...job,id:crypto.randomUUID(),addedAt:now,stage:''});
+    if (usable) coverage.usable++;
     if (!job.summary) coverage.complete++;
     if (group<2) coverage.ready++;
     if (expanded) coverage.expanded++;
     report.added++;
   }
-  return {reports,coverage,rejected,candidates,changed:!!(additions.length||updates.size),added:additions.length,updated:reports.reduce((sum,row)=>sum+row.updated,0),jobs:[...additions,...existing.map(job=>updates.get(job.id)||job)]};
+  return {reports,coverage,reasons,duplicates,overflow,rejected,candidates,changed:!!(additions.length||updates.size),added:additions.length,updated:reports.reduce((sum,row)=>sum+row.updated,0),jobs:[...additions,...existing.map(job=>updates.get(job.id)||job)]};
+}
+
+function filterCause(result,job) {
+  if (result.blocked) return '排除公司';
+  if (result.access.stop) return '已停招或过期';
+  const reason=result.conflicts[0]||'';
+  if (/地点/.test(reason)) return '城市不符';
+  if (/薪资/.test(reason)) return '低于薪资底线';
+  if (/校招|实习|毕业/.test(reason)) return '招聘身份不符';
+  if (/经验|学历|简历为/.test(reason)) return '年限或学历不符';
+  if (/公司不符/.test(reason)) return '订阅公司不符';
+  if (reason && !/目标岗位/.test(reason)) return '其他硬性条件';
+  return job.summary?'摘要未命中':'方向不符';
+}
+
+export function collectionSummary(report) {
+  if (!report?.reports) return '';
+  const {coverage,reasons={},reports,duplicates,overflow,failed,added}=report;
+  const scanned=reports.reduce((total,item)=>total+item.scanned,0);
+  const top=Object.entries(reasons).sort((left,right)=>right[1]-left[1]).slice(0,4);
+  const facts=[`读取 ${scanned} 条，去重新增 ${added} 条`,duplicates && `已有或重复 ${duplicates} 条`,overflow && `本轮上限外 ${overflow} 条`];
+  if (added && coverage) facts.push(`完整正文 ${coverage.complete} 条`,coverage.usable!=null && `有直达入口且时效检查通过 ${coverage.usable} 条`,`优先或可尝试 ${coverage.ready} 条`,`相关方向补充 ${coverage.expanded} 条`);
+  if (top.length) facts.push('主要过滤原因：'+top.map(([name,count])=>`${name} ${count}`).join('、'));
+  if (failed) facts.push(`${failed} 个来源失败，请重试或换来源`);
+  if (!added && failed!==reports.length) {
+    if (duplicates) facts.push('已收录的职位不会重复添加，可到岗位发现查看');
+    else if (!scanned) facts.push('当前来源没有返回可用技术岗位，请增加来源或手动导入');
+    else if (top[0]?.[0]==='摘要未命中') facts.push('可增加补全数量，或粘贴完整要求');
+    else facts.push('可在近期过滤记录中找回岗位，或调整偏好');
+  }
+  return facts.filter(Boolean).join(' · ');
 }

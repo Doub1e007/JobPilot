@@ -1,19 +1,12 @@
 import {eligibility} from './eligibility.js';
-import {experienceProfile,projectsOf,compareExperience,listingStatus} from './evidence.js';
+import {experienceProfile,projectsOf,compareExperience} from './evidence.js';
+import {availability} from './availability.js';
+import {buildTenure,checkTenure} from './tenure.js';
 import {skills,requirements,relatedDirection} from './job-language.js';
 export {skills};
 
 export const degrees = ['高中','中专','大专','本科','硕士','博士'];
 export const recommendations = ['优先考虑','可以尝试','待核实','不建议投'];
-const numbers = {'一':1,'两':2,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10};
-const yearsPattern = /(?<![\d.])(\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*(?:[-~–—至到]\s*\d+)?\s*[+＋]?\s*年/;
-const englishYears=/(?<![\d.])(\d{1,2})(?:\s*(?:[-–—~]|to)\s*\d{1,2})?\+?\s*(?:years?|yrs?)['’]?\s+(?:of\s+)?(?:[\w+#.-]+\s+){0,8}experience\b/i;
-
-function years(text) {
-  const match = text.match(yearsPattern);
-  return match ? numbers[match[1]] ?? Number(match[1]) : null;
-}
-
 function degree(text) {
   const chinese=text.match(/大专|专科|本科|硕士|博士|高中|中专/)?.[0].replace('专科','大专');
   if (chinese) return chinese;
@@ -27,11 +20,10 @@ export function profileOf(text, confirmed = {}) {
   const header=normalized.split(/教育经历|工作经历|项目经历|项目经验|工作内容/)[0].slice(0,600);
   const ageMatch=normalized.match(/(?:年龄|年齡|\bage\b)[ \t]*[:|]?\s*(\d[ \t]?\d)(?!\d|\s*年)/i) || header.match(/(?<![\d.])(\d\d)\s*(?:周岁|岁)(?!以下|以上)/);
   const age=Number(confirmed.age || ageMatch?.[1].replace(/\s/g,''));
-  const experience=normalized.match(/(?:工作年限|工作经验|工龄)\s*[:|]?\s*(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年/) || normalized.match(/(?<![\d.])(?:\d{1,2}(?:\.\d+)?|[一两二三四五六七八九十])\s*年(?:以上)?\s*(?:工作|开发|研发|运维|测试)?经验/);
   const records=experienceProfile(text);
-  const english=normalized.match(englishYears);
-  const inferredYears=years(experience?.[0] || '') ?? (english?Number(english[1]):null);
-  return {skills:skills(text),records,projects:projectsOf(records),age:age>=14 && age<=99?age:null,years:confirmed.years !== '' && confirmed.years != null ? Number(confirmed.years) : inferredYears,degree:confirmed.degree || degree(normalized)};
+  const tenure=buildTenure(normalized);
+  const inferredYears=tenure.declared.get('工作') ?? null;
+  return {skills:skills(text),records,tenure,projects:projectsOf(records),age:age>=14 && age<=99?age:null,years:confirmed.years !== '' && confirmed.years != null ? Number(confirmed.years) : inferredYears,degree:confirmed.degree || degree(normalized)};
 }
 
 export function payRange(value) {
@@ -139,17 +131,16 @@ export function assess(job, profile, prefs) {
   const conflicts = [], unknown = [], benefits = [];
   eligibility(job,prefs,conflicts,unknown);
   const experienceMatch=compareExperience(clauses,profile,hits);
-  const status=listingStatus(job);
-  if (job.summary) unknown.push('只有摘要，需补全任职要求');
-  if (status==='近期未核对') unknown.push('超过 7 天未核对来源，请确认仍在招聘');
+  const access=availability(job);
+  const {status}=access;
+  if (access.stop) conflicts.unshift(access.stop);
+  unknown.push(...access.checks);
   for (const gap of experienceMatch.gaps) unknown.push(`缺少对应项目证据：${gap}`);
   if (experienceMatch.learning.length && !experienceMatch.practice.length) unknown.push('主要是学习或练习记录，需确认实际经验');
   else if (hits.length && !experienceMatch.practice.length) unknown.push('技能仅有提及，未找到对应项目实践');
   else if (experienceMatch.learning.some(term=>critical.has(term))) unknown.push(`核心技能只有学习记录：${experienceMatch.learning.filter(term=>critical.has(term)).join('、')}`);
   const keyGaps=missing.filter(term=>critical.has(term));
   if (keyGaps.length) unknown.push(`缺少核心技能证据：${keyGaps.join('、')}`);
-  if (job.missingRuns>=2) unknown.push('连续两次未出现在完整岗位列表，请核实是否在招');
-  if (job.detailStale) unknown.push('岗位列表有变化，建议刷新任职要求');
   if (job.summary && job.jd.includes('与列表地点')) unknown.push('标题与列表地点不一致，请核实工作城市');
   if (job.cityNote) unknown.push(job.cityNote);
   for (const options of choices) {
@@ -173,16 +164,7 @@ export function assess(job, profile, prefs) {
     if (!profile.degree) unknown.push(`学历要求：${minDegree}`);
     else if (degrees.indexOf(profile.degree) < degrees.indexOf(minDegree)) (/学历.{0,10}放宽|同等经验|equivalent experience/i.test(core)?unknown:conflicts).push(`要求${minDegree}，简历为${profile.degree}`);
   }
-  const experience = required.find(part => yearsPattern.test(part) && !/薪|公司成立|管理经验|年假|年终|以下|以内|年制/.test(part) && /经验|年及?以上|开发|工作|年限|年[+＋]|[-~–—至到]\s*\d+年/.test(part));
-  const english=core.match(englishYears);
-  const minYears = years(experience || '') ?? (english?Number(english[1]):null);
-  if (minYears !== null) {
-    if (profile.years === null) unknown.push(`需确认 ${minYears} 年经验`);
-    else if (profile.years < minYears) {
-      const flexible=/优秀者.{0,8}放宽|年限.{0,8}放宽|经验.{0,8}放宽|年限不限/.test(job.jd);
-      (flexible?unknown:conflicts).push(`需要 ${minYears} 年经验，当前 ${profile.years} 年${flexible?'，可尝试争取放宽':''}`);
-    }
-  }
+  const {minYears,evidence:tenureEvidence}=checkTenure(clauses,profile,job.title,conflicts,unknown);
   if (/管理经验|带队经验|带团队/.test(core)) unknown.push('核实团队管理经历');
   const info = [job.title, job.jd].join(' ');
   const blocked=blockedCompany(job.company,prefs.blacklist);
@@ -205,7 +187,7 @@ export function assess(job, profile, prefs) {
   const rank=ratio + .12 * benefits.length + .03 * bonusHits.length - (job.summary ? .18 : 0) + feedbackWeight +
     .15*experienceMatch.practice.length/Math.max(1,terms.length)+.35*experienceMatch.alignment+.08*Math.min(3,experienceMatch.relevantTopics.length)-.12*Math.min(3,experienceMatch.gaps.length);
   const detailsMissing=[job.summary && '完整要求',!salary && '月薪',!places.length && '工作地点',!job.published && '发布时间'].filter(Boolean);
-  return {...job,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank,
+  return {...job,access,tenureEvidence,blocked,hits,missing,bonus,bonusHits,conflicts,unknown,benefits,group,reason,minYears,minDegree,ratio,rank,
     experienceMatch,status,detailsMissing,feedbackWeight,direct:scope.direct,expanded:scope.expanded,potential:scope.potential,targetMatch:scope.found,subscriptions:scope.names,subscription:scope.names[0]||''};
 }
 

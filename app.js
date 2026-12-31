@@ -14,7 +14,8 @@ import { tailor } from './tailoring.js';
 import { mountPractice, reviewSummary, annualPay } from './coaching.js';
 import { applicationOptions, relatedApplications } from './applications.js';
 import { recruiting, original, evidenceFor, recordStage, agenda, calendar } from './career.js';
-import { ask, downloadBackup, replaceData, validateBackup } from './personal-data.js';
+import { ask, downloadBackup, replaceData, readBackup } from './personal-data.js';
+import { availability } from './availability.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -58,9 +59,38 @@ function showToast(message,duration=4000) {
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => $('toast').hidden = true, duration);
 }
+function pendingVisits() {
+  const host=$('returnVisits');
+  const pending=demo?[]:jobs.filter(job=>job.pendingVisit);
+  host.hidden=!pending.length;
+  host.innerHTML=pending.length?`<h3>原页操作待确认 · ${pending.length}</h3><p>打开原页不等于已投递。请确认实际操作，未确认的记录会保留。</p>${pending.map(job=>`<div class="careerBox"><button data-job="${esc(job.id)}">${esc(job.company)} · ${esc(job.title)}</button><small>${new Date(job.pendingVisit.at).toLocaleString('zh-CN')} · 计划版本：${esc(job.pendingVisit.version||'未指定')}</small><div class="careerTools"><button data-visit="applied" data-id="${esc(job.id)}">已投递</button><button data-visit="no" data-id="${esc(job.id)}">尚未投递</button><button data-visit="closed" data-id="${esc(job.id)}">岗位停招</button></div></div>`).join('')}`:'';
+}
+async function verifyListing(job,closed) {
+  const before=structuredClone(job);
+  const next={...job,closedAt:closed?Date.now():undefined};
+  if (!closed && availability(next).stop) return showToast('原文仍显示停招或截止，请先刷新或编辑原文，不能直接覆盖证据');
+  if (!await ask(closed?'将标记停招并移出推荐，已有投递记录仍保留。可以再次核实恢复。':'请确认刚刚核对了招聘原页或收到招聘方明确回复。核实日期会记录在本机，7 天后提醒重查。',closed?'确认停招':'确认仍在招')) return false;
+  if (!jobs.includes(job) || job.jd!==before.jd || job.closedAt!==before.closedAt) {showToast('岗位记录已变化，请重新打开后核实');return false;}
+  Object.assign(job,next,{verifiedAt:closed?undefined:Date.now()});
+  (job.history??=[]).push({at:Date.now(),label:closed?'人工核实：岗位停招':'人工核实：仍在招聘'});
+  try {store();} catch {Object.assign(job,before);showToast('存储不足，未保存核实结果');return false;}
+  return true;
+}
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[target="_blank"]');
+  if (!link || demo || event.defaultPrevented) return;
+  const job=jobs.find(item=>original(item.url) && jobLink(item.url)===jobLink(link.href));
+  if (!job || job.appliedAt || ['已投递','已沟通','面试中','已结束'].includes(job.stage)) return;
+  const previous=job.pendingVisit;
+  const version=$('drawer').open && $('drawer').dataset.jobId===job.id?$('applyVersion')?.selectedOptions[0]?.dataset.name:job.resumeName;
+  job.pendingVisit={at:Date.now(),version:version||currentResume().name||''};
+  try {store();} catch {job.pendingVisit=previous;showToast('原页已打开，但操作记录未保存');}
+});
+window.addEventListener('focus',pendingVisits);
+document.addEventListener('visibilitychange',()=>{if (!document.hidden) pendingVisits();});
 function dailyQueue(results) {
   const entries=new Map((demo?[]:research()).map(item=>[item.company,item]));
-  const tasks=results.filter(item=>!item.blocked && (['待确认','待手动投递'].includes(item.stage) || !item.stage && (item.saved || item.group<2)))
+  const tasks=results.filter(item=>!item.blocked && !item.access.stop && (['待确认','待手动投递'].includes(item.stage) || !item.stage && (item.saved || item.group<2)))
     .sort((left,right)=>Number(!!right.stage)-Number(!!left.stage) || byRank(left,right));
   const buckets=Map.groupBy(tasks,job=>{
     if (job.group>=2 || signalsFor(job).length || employerNotes(entries.get(job.company)).length || !original(job.url)) return '先核实要求或来源';
@@ -93,8 +123,10 @@ function home() {
     ...[['pending','info'],['prepared','file'],['applied','send'],['contacted','chat'],['interview','calendar']]
       .map(([action,name])=>[action,action==='prepared'?'待投递':stageActions[action],name,results.filter(job=>job.stage===stageActions[action]).length])];
   const viewed=rows.filter(job=>job.viewedAt).length;
-  return `${ringOverview({label:'推荐岗位',count:rows.length,progress:rows.length?viewed/rows.length:0,action:'discover',verb:'查看岗位',shortcuts})}
-    <div class="homeReceipt"><p>已浏览 ${viewed} / ${rows.length} 个推荐岗位</p><button data-action="active">跟进中 · ${results.filter(active).length} 个岗位 ${icon('arrow')}</button></div>
+  const actionable=rows.filter(job=>job.group<2);
+  const seen=actionable.filter(job=>job.viewedAt).length;
+  return `${ringOverview({label:'优先或可尝试',count:actionable.length,progress:actionable.length?seen/actionable.length:0,action:'discover',verb:'查看岗位',shortcuts})}
+    <div class="homeReceipt"><p>已浏览 ${viewed} / ${rows.length} · 其中 ${rows.length-actionable.length} 个待核实</p><button data-action="active">跟进中 · ${results.filter(active).length} 个岗位 ${icon('arrow')}</button></div>
     <div class="desk"><div class="inbox">
       ${agenda(results).length?schedule(results,'近期安排',4):''}
       ${dailyQueue(results)}
@@ -150,11 +182,11 @@ function library() {
     <section class="card careerBox"><h3>已存版本</h3>
     ${versions().map((version,index)=>`<div class="careerTools"><b>${esc(version.name)}</b><button data-use="${index}">使用此版</button><button data-remove="${index}">删除</button></div>`).join('')||'<p>尚无独立版本</p>'}</section>
     <details class="card careerBox"><summary>数据管理与备份</summary><p>备份是明文文件，包含已保存的简历、复核、岗位、跟进、调查笔记和偏好设置。临时简历、原文件和 API 密钥不在其中。</p>
-    <div class="careerTools"><button data-action="backup">导出备份</button><button data-action="restore">恢复备份</button><input type="file" accept=".json" id="backupFile" hidden><button data-action="wipe">清除求职数据</button></div></details>`;
+    <p>${Number(localStorage.getItem('jobpilot.backupAt'))?`上次发起备份下载：${new Date(Number(localStorage.getItem('jobpilot.backupAt'))).toLocaleDateString('zh-CN')}。请确认文件已保存。`:'尚未导出备份。清理浏览器、更换浏览器或更换服务地址前，请先备份。'}</p><div class="careerTools"><button data-action="secureBackup">加密导出备份</button><button data-action="backup">明文导出</button><button data-action="restore">恢复备份</button><input type="file" accept=".json" id="backupFile" hidden><button data-action="wipe">清除求职数据</button></div></details>`;
 }
 async function manageData(action,button) {
   try {
-    if (action==='backup') return downloadBackup();
+    if (action==='backup' || action==='secureBackup') {await downloadBackup(action==='secureBackup');return;}
     if (action==='wipe') {
       if (await ask('将清除本机全部求职数据和临时简历，保留独立的 API 设置。请先导出备份。','清除求职数据')) {await collector.stop();replaceData({});}
       return;
@@ -167,7 +199,8 @@ async function manageData(action,button) {
         if (!file) return;
         try {
           if (file.size>20000000) throw Error('备份文件过大');
-          const data=validateBackup(JSON.parse(await file.text()));
+          const data=await readBackup(JSON.parse(await file.text()));
+          if (!data) return;
           if (await ask(`用备份中的 ${data.positions.length} 个岗位和其他资料覆盖本地数据？临时简历将丢失，自动收集将暂停。`,'覆盖并恢复')) {await collector.stop();replaceData(data);}
         } catch (error) {showToast(error instanceof SyntaxError?'文件不是有效 JSON':error.message);}
       };
@@ -215,6 +248,7 @@ function companies() {
       ${candidates.length?`<p>招聘信息中的主体候选（待核实）：${esc(candidates.join('、'))}</p>`:''}
       ${linked.length?`<p>本地记录中相同信用代码：${esc(linked.join('、'))}</p>`:''}
       ${employerNotes(entry).map(text=>`<p>${esc(text)}</p>`).join('')}
+      <details><summary>投递与签约前要问什么</summary><div class="longText" data-checklist>${esc([`${company} · 待核查问题（不是风险结论）`,'1. 这个岗位是否仍在招聘，实际工作城市和团队是什么？','2. 劳动合同由哪家法人签署？社保由哪家公司、在哪个城市缴纳？','3. 月薪范围、发薪月数、试用期折扣和绩效条件能否书面确认？','4. 工作时间、休息、值班及出差安排是什么？',...clues.map(({job})=>`${job.title}：${signalsFor(job).map(({quote})=>`原文“${quote}”具体如何执行？`).join('；')}`),'5. 核查时保存来源链接、查询日期和上下文；同名企业不能直接视为同一家。','6. 可在脉脉和小红书搜索“公司全称 + 城市 + 部门”，交叉核对时间和主体，匿名评价不是已核实事实。'].join('\n'))}</div><button data-questions>复制给招聘方的核查问题</button></details>
       ${demo?'':`<details><summary>主体与风险核查 · ${entry?'记录于 '+new Date(entry.at).toLocaleDateString('zh-CN'):'待核实'}</summary><p>仅个人笔记，不代表工商核验。参保人数不等于员工人数。</p>
       <label>工商全称<input data-field="legalName" value="${esc(entry?.legalName)}"></label><label>统一社会信用代码（选填）<input data-field="creditCode" maxlength="18" pattern="[0-9A-Za-z]{18}" title="18 位字母或数字" value="${esc(entry?.creditCode)}"></label>
       <label>经营状态与年报年度<input data-field="operation" value="${esc(entry?.operation)}"></label><label>异常、处罚或争议线索（含日期）<textarea data-field="findings">${esc(entry?.findings)}</textarea></label>
@@ -225,6 +259,7 @@ function companies() {
 }
 let releaseRing;
 function render() {
+  pendingVisits();
   releaseRing?.();
   releaseRing=null;
   if (route!=='discover' && $('drawer').classList.contains('inlineDetail')) $('drawer').close();
@@ -277,7 +312,7 @@ function filterResults() {
   $('results').classList.toggle('compact',$('compact').checked);
   const excluded=results.filter(job=>job.blocked && job.stage!=='已结束').length;
   const conflicts=results.filter(job=>!job.blocked && !job.stage && job.group===3).length;
-  const list = results.filter(job=>(savedOnly?job.saved:recommended(job) || group===3 && !job.blocked && !job.stage) && (!source||job.source===source) &&
+  const list = results.filter(job=>(savedOnly?job.saved:recommended(job) || (group===3 || freshness==='已失效') && !job.blocked && !job.stage) && (!source||job.source===source) &&
     (!subscription || job.subscriptions.includes(subscription)) && (!freshness || job.status===freshness) &&
     (!type || type===job.hiring.type) && (!campus || ((!$('campus').value || job.hiring[$('campus').value]) && (!$('cohort').value || job.hiring.years.includes($('cohort').value)))) &&
     (group<0||job.group===group) && [job.title,job.company,job.city,job.jd].join(' ').toLowerCase().includes(query));
@@ -350,7 +385,7 @@ async function verifyApplication(job,stage,version) {
 function preflight(result) {
   const entry=demo?null:research().find(item=>item.company===result.company);
   return [...result.conflicts,...result.unknown.slice(0,2),...signalsFor(result).map(item=>item.label),...employerNotes(entry),
-    !original(result.url) && '缺少可直达的招聘原文链接',!currentResume().text && !result.resumeName && '尚未指定简历版本'].filter(Boolean);
+    !currentResume().text && !result.resumeName && '尚未指定简历版本'].filter(Boolean);
 }
 function prepare(job,resume) {
   const options=applicationOptions(job,[resume,...(demo?[]:versions().filter(item=>item.text!==resume.text || item.name!==resume.name))],currentPreferences());
@@ -429,10 +464,9 @@ function followUp(job) {
     ${(job.history||[]).slice().reverse().map(entry=>`<p class="longText">${new Date(entry.at).toLocaleString('zh-CN')} · ${esc(entry.label)}</p>`).join('')}</section>`;
 }
 function freshness(job) {
-  if (!job.feedId) return '';
-  const source=sources.find(item=>job.feedId.startsWith(`${item.id}:`));
+  const source=sources.find(item=>job.feedId?.startsWith(`${item.id}:`));
   const facts=[job.lastSeen && `最近发现：${new Date(job.lastSeen).toLocaleDateString('zh-CN')}`,job.sourceUpdated && `来源更新：${job.sourceUpdated}`,job.changedAt && `检测到变更：${new Date(job.changedAt).toLocaleDateString('zh-CN')}`,job.detailStale && '列表已变更，请刷新任职要求',job.userEdited && '手动编辑，保留本地内容'];
-  return `<p>${esc(facts.filter(Boolean).join(' · '))}</p>${!job.userEdited && (source?.board||source?.id==='tencent')?`<button id="loadDescription">${job.summary?'补全职责与要求':'刷新职责与要求'}</button>`:''}`;
+  return `<p>${esc(availability(job).status)} · ${esc(facts.filter(Boolean).join(' · '))}</p>${!job.userEdited && (source?.board||source?.id==='tencent'||source?.id.startsWith('liepin-'))?`<button id="loadDescription">${job.summary?'补全职责与要求':'刷新职责与要求'}</button>`:''}${demo?'':`<div class="careerTools"><button data-verify="open" data-id="${esc(job.id)}">已核实仍在招</button><button data-verify="closed" data-id="${esc(job.id)}">标记停招</button></div>`}`;
 }
 async function enrich(job,button) {
   const before=job.jd;
@@ -505,6 +539,7 @@ function openDetail(id) {
     <section id="practice" class="detailSection"></section>
     <section class="detailSection"><h3>判断依据</h3><p>${esc(resume.name||'未导入简历')} · 核心技能提及 ${result.hits.length} / ${result.hits.length+result.missing.length}，不代表录用概率</p>
     <p>项目证据涉及：${esc(evidenceMatch.practice.join('、')||'未找到明确技能实践')} ${evidenceMatch.learning.length?' · 学习练习：'+esc(evidenceMatch.learning.join('、')):''}</p>
+    ${result.tenureEvidence.map(({part,line})=>`<p><q>${esc(part)}</q> · ${esc(line)}</p>`).join('')}
     ${projectEvidence(evidenceMatch)}
     ${evidenceMatch.related.slice(0,3).map(item=>`<p>${esc(item.level)} · ${esc(item.line)}</p>`).join('')}
     <div class="careerTools" id="roleFeedback">同类岗位${[[1,'多推荐'],[-1,'少推荐']].map(([value,label])=>`<button data-vote="${value}" aria-pressed="${job.feedback===value}">${label}</button>`).join('')}<small id="feedbackResult" role="status">${result.feedbackWeight?'已调整同类排序，重复点击可撤销':'仅调整排序，不屏蔽岗位'}</small></div>
@@ -837,6 +872,31 @@ for (const id of ['search','source','group','order','recruit','campus','cohort',
 document.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if (!button) return;
+  if (!demo && (button.dataset.verify || button.dataset.visit)) {
+    const job=jobs.find(item=>item.id===button.dataset.id);
+    if (!job) return;
+    button.disabled=true;
+    try {
+      if (button.dataset.verify) {
+        if (await verifyListing(job,button.dataset.verify==='closed')) {render();openDetail(job.id);}
+      } else if (button.dataset.visit==='applied') {
+        const visit=job.pendingVisit;
+        if (!visit || !await verifyApplication(job,'已投递',visit.version)) return;
+        const priorStage=job.stage;
+        changeStage(job,'已投递','',visit.version);
+        if (job.stage!==priorStage || job.stage==='已投递') {delete job.pendingVisit;try {store();} catch {job.pendingVisit=visit;}}
+        pendingVisits();
+      } else {
+        if (button.dataset.visit==='closed' && !await verifyListing(job,true)) return;
+        const visit=job.pendingVisit;
+        delete job.pendingVisit;
+        try {store();} catch {job.pendingVisit=visit;throw Error('本地空间不足，记录未保存');}
+        render();
+      }
+    } catch (error) {showToast(error.message);}
+    finally {if (button.isConnected) button.disabled=false;}
+    return;
+  }
   if (button.hasAttribute('data-close')) return button.closest('dialog').close();
   if (button.dataset.save) {
     const job=currentJobs().find(item=>item.id===button.dataset.save);
@@ -889,7 +949,7 @@ document.addEventListener('click',async event=>{
     try {localStorage.setItem('jobpilot.research',JSON.stringify(entries));} catch {showToast('本地空间不足，核查记录未保存');return;}
     render();showToast('已更新核查记录');return;
   }
-  if (!demo && (['backup','restore','wipe','snapshot'].includes(action) || button.matches('[data-use],[data-remove]'))) return manageData(action,button);
+  if (!demo && (['backup','secureBackup','restore','wipe','snapshot'].includes(action) || button.matches('[data-use],[data-remove]'))) return manageData(action,button);
   if (!action) return;
   if (action==='demo') return switchSpace(true);
   if (action==='collect') return collector.open();
